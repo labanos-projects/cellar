@@ -27,6 +27,8 @@
 - [x] Label photo stored and shown on the wine page; estimated drinking window offered
 - [x] Add org secret `GEMINI_API_KEY` (Peter)
 - [ ] Tune prompt/model after the first ~20 real bottles (try `gemini-3.5-flash-lite` if cost matters)
+- [x] Add by search (online lookup with Google) or voice ("6 × Brangero Monvigliero 2019, 1200 kr for all")
+- [ ] Capacitor: native speech plugin (WKWebView has no SpeechRecognition)
 - [ ] Back-label scan (grapes, ABV) / several bottles in one photo
 
 ## Prices & watchlist

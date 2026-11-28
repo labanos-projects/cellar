@@ -2,6 +2,8 @@ import { h, mount, toast, go, debounce } from '../dom.js';
 import { api } from '../api.js';
 import { STYLES, SIZES, capsule, vintageLabel, origin, styleLabel } from '../wine.js';
 import { purchasePrice } from '../price.js';
+import { lookUp } from './scan.js';
+import '../search.css';
 
 // Add bottles in two steps: find (or create) the wine, then say what you bought.
 export async function addView(root, vintageId) {
@@ -21,32 +23,43 @@ function header(title, back) {
 
 function findStep(root, initial = '') {
   const results = h('div', { class: 'list' });
-  const newBtn = h('button', { class: 'btn btn-wide', onclick: () => newWineStep(root, input.value) }, 'Add a new wine');
 
-  const search = async (q) => {
-    if (q.trim().length < 2) { mount(results, h('p', { class: 'hint' }, 'Type at least two letters of the producer or wine.')); return; }
+  const online = (q) => h('button', { class: 'lookup-row', type: 'button', onclick: () => lookUp(q) },
+    h('span', { class: 'lookup-icon', 'aria-hidden': 'true' }, '⌕'),
+    h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, `Look up “${q}”`),
+      h('small', {}, 'Finds the wine online and fills in the details')));
+
+  const search = async (raw) => {
+    const q = raw.trim();
+    if (q.length < 2) { mount(results); return; }
     try {
-      const found = await api.searchWines(q.trim());
-      mount(results, found.length
-        ? found.map((w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
-            capsule(w.style),
-            h('div', { class: 'wine-main' },
-              h('span', { class: 'producer' }, w.producer_name),
-              h('span', { class: 'wine-name' }, w.name),
-              h('span', { class: 'meta' }, origin(w) || styleLabel(w.style)))))
-        : h('p', { class: 'empty-inline' }, `Nothing called “${q.trim()}” yet. Add it as a new wine.`));
+      const found = await api.searchWines(q);
+      if (input.value.trim() !== q) return; // a newer search is on its way
+      mount(results,
+        found.length ? h('p', { class: 'list-group' }, 'In your list') : null,
+        found.map((w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
+          capsule(w.style),
+          h('div', { class: 'wine-main' },
+            h('span', { class: 'producer' }, w.producer_name),
+            h('span', { class: 'wine-name' }, w.name),
+            h('span', { class: 'meta' }, origin(w) || styleLabel(w.style))))),
+        q.length >= 3 ? online(q) : null);
     } catch (e) { mount(results, h('p', { class: 'form-error' }, e.message)); }
   };
 
-  const input = h('input', { type: 'search', class: 'search', placeholder: 'Producer or wine name', value: initial,
-    'aria-label': 'Find a wine', autofocus: true, oninput: debounce((e) => search(e.target.value), 250) });
+  const input = h('input', { type: 'search', class: 'search', placeholder: 'Producer, wine, vintage… or “6 × Barolo 2019, 1200 kr”', value: initial,
+    'aria-label': 'Search or describe a wine', enterkeyhint: 'search', autocomplete: 'off',
+    oninput: debounce((e) => search(e.target.value), 250),
+    onkeydown: (e) => { if (e.key === 'Enter' && input.value.trim().length >= 3) { e.preventDefault(); lookUp(input.value.trim()); } } });
 
   mount(root, header('Add bottles'),
     h('a', { class: 'btn btn-primary btn-wide btn-shoot scan-cta', href: '#/scan' }, 'Scan a label'),
-    h('p', { class: 'or' }, 'or find it by name'),
-    h('div', { class: 'filters' }, input), results, h('div', { class: 'block' }, newBtn));
+    h('p', { class: 'or' }, 'or search'),
+    h('div', { class: 'search-bar' }, input),
+    results,
+    h('div', { class: 'block manual' },
+      h('button', { class: 'link', type: 'button', onclick: () => newWineStep(root, input.value) }, 'Enter everything by hand')));
   search(initial);
-  if (initial) input.focus();
 }
 
 function newWineStep(root, guess = '') {
