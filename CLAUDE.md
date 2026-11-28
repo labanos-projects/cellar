@@ -14,12 +14,13 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
-  `php/`. **Add new endpoints to that list.** The repo's `db_connect.php` only has
-  `%%PLACEHOLDERS%%`; the workflow fills them from the `DB_NAME/DB_USER/DB_PASS`
-  secrets at deploy time (host is hardcoded `localhost` — PHP and MySQL share the one.com box;
-  the org `DB_HOST` secret is the SSH-side address for di's migrate.yml), so nothing is managed by hand on the server and credentials are
-  never committed. All secrets (`SFTP_*`, `DB_*`) live at **organisation level** in
-  labanos-projects. Live backups go to `~/cellar-backups/<timestamp>/` (chmod 700).
+  `php/`. **Add new endpoints to that list.** The repo's `db_connect.php` is a template
+  (host hardcoded `localhost`, name/user/pass as placeholders). After upload, the workflow runs
+  `deploy/render_db_connect.sh` **on the server**, which copies the `DB_NAME/DB_USER/DB_PASS`
+  define() lines verbatim from di's live `www/di/db_connect.php`. So DB credentials are in no
+  repo and no GitHub secret, and nothing is done by hand. (The org `DB_*` secrets did not match
+  what PHP uses — 1045 — and `DB_HOST` there is the SSH-side address for di's migrate.yml.)
+  Only the org-level `SFTP_*` secrets are used. Live backups: `~/cellar-backups/<timestamp>/` (chmod 700).
 
 ## Data model
 Catalogue (shared metadata, any logged-in user can add/edit):
@@ -53,7 +54,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 `auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php`
 
 ## Database — how I (Claude) work with it
-- Credentials only in GitHub secrets (rendered into `db_connect.php` at deploy). Never commit them.
+- App credentials come from di's live config at deploy (see Deploy). Never commit them.
 - SELECT freely. INSERT/UPDATE/DELETE: show a SELECT preview + exact statement and wait
   for an explicit "yes". DROP/ALTER/TRUNCATE/GRANT: never from chat — migration + PR.
 
