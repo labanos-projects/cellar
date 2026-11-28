@@ -1,6 +1,7 @@
 import { h, mount, toast, go, debounce } from '../dom.js';
 import { api } from '../api.js';
 import { STYLES, SIZES, capsule, vintageLabel, origin, styleLabel } from '../wine.js';
+import { purchasePrice } from '../price.js';
 
 // Add bottles in two steps: find (or create) the wine, then say what you bought.
 export async function addView(root, vintageId) {
@@ -101,19 +102,20 @@ async function bottleStep(root, wine, presetYear) {
 
   let qtyVal = 1;
   const qtyOut = h('output', { class: 'qty-val', 'aria-live': 'polite' }, '1');
-  const step = (d) => () => { qtyVal = Math.min(120, Math.max(1, qtyVal + d)); qtyOut.textContent = String(qtyVal); };
+  const setQty = (n) => { qtyVal = Math.min(120, Math.max(1, n)); qtyOut.textContent = String(qtyVal); price.update(); };
+  const step = (d) => () => setQty(qtyVal + d);
   const qty = h('div', { class: 'stepper' },
     h('button', { type: 'button', class: 'btn btn-small', onclick: step(-1), 'aria-label': 'One less' }, '−'), qtyOut,
     h('button', { type: 'button', class: 'btn btn-small', onclick: step(1), 'aria-label': 'One more' }, '+'),
-    h('button', { type: 'button', class: 'link', onclick: () => { qtyVal = 6; qtyOut.textContent = '6'; } }, 'Case of 6'),
-    h('button', { type: 'button', class: 'link', onclick: () => { qtyVal = 12; qtyOut.textContent = '12'; } }, '12'));
+    h('button', { type: 'button', class: 'link', onclick: () => setQty(6) }, 'Case of 6'),
+    h('button', { type: 'button', class: 'link', onclick: () => setQty(12) }, '12'));
 
   const size = h('select', {}, SIZES.map(([ml, label]) => h('option', { value: ml, selected: ml === (wine.style === 'whisky' ? 700 : 750) }, label)));
   const loc = h('select', {}, h('option', { value: '' }, locations.length ? 'Choose a place' : 'No places yet'),
     locations.map((l, idx) => h('option', { value: l.id, selected: locations.length === 1 && idx === 0 }, l.name)));
   const position = h('input', { placeholder: 'e.g. rack B, row 3' });
-  const price = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Per bottle' });
   const currency = h('select', {}, ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c }, c)));
+  const price = purchasePrice(() => qtyVal, currency);
   const vendor = h('input', { placeholder: 'Where you bought it', autocomplete: 'off' });
   const date = h('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
   const notes = h('textarea', { rows: 2, placeholder: 'Anything to remember' });
@@ -124,7 +126,7 @@ async function bottleStep(root, wine, presetYear) {
     try {
       const res = await api.addBottles({
         wine_id: wine.id, vintage: nv.checked ? 0 : Number(year.value), qty: qtyVal, size_ml: Number(size.value),
-        location_id: loc.value || null, position: position.value, purchase_price: price.value || null,
+        location_id: loc.value || null, position: position.value, purchase_price: price.perBottle(),
         purchase_currency: currency.value, vendor: vendor.value, purchase_date: date.value || null, notes: notes.value,
       });
       toast(`Added ${qtyVal} bottle${qtyVal === 1 ? '' : 's'}.`);
@@ -142,7 +144,7 @@ async function bottleStep(root, wine, presetYear) {
     field('Size', size),
     h('div', { class: 'grid-2' }, field('Place', loc), field('Spot', position)),
     !locations.length ? h('p', { class: 'hint' }, 'Tip: add your fridge or racks under Places to track where bottles are.') : null,
-    h('div', { class: 'grid-price' }, field('Price', price), field('Currency', currency)),
+    h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
     h('div', { class: 'grid-2' }, field('Bought from', vendor), field('Date', date)),
     field('Notes', notes),
     err, btn);

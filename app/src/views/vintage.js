@@ -2,6 +2,7 @@ import { h, mount, toast, go } from '../dom.js';
 import { api } from '../api.js';
 import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, origin } from '../wine.js';
 import { sheet } from '../sheet.js';
+import { priceBlock } from './prices.js';
 
 const REMOVE_AS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
 const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
@@ -88,6 +89,7 @@ export async function vintageView(root, id) {
       h('div', { class: 'block-head' }, h('h2', {}, 'Drinking window'),
         h('button', { class: 'link', onclick: windowSheet }, v.drink_from || v.drink_until ? 'Edit' : 'Set')),
       windowBand(v)),
+    priceBlock(id, Number((bottles[0] || gone[0])?.size_ml) || 750),
     h('section', { class: 'block' },
       h('div', { class: 'block-head' },
         h('h2', {}, bottles.length ? `In the cellar (${bottles.length})` : 'In the cellar'),
