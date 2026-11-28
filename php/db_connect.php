@@ -1,10 +1,9 @@
 <?php
 // Shared DB connection — require_once from each endpoint.
-// TEMPLATE: keep the placeholders below. On deploy, deploy/render_db_connect.sh
-// replaces the three placeholder lines ON THE SERVER with the matching define()
-// lines from di's live db_connect.php. Host is fixed: PHP runs on the same
-// one.com machine as MySQL.
-define('DB_HOST', 'localhost');
+// TEMPLATE: keep the placeholders below. The deploy workflow replaces them with
+// the org-level ONE_COM_DB_HOST / _NAME / _USER / _PASS secrets on the runner
+// just before upload. Never commit real values.
+define('DB_HOST', '%%DB_HOST%%');
 define('DB_NAME', '%%DB_NAME%%');
 define('DB_USER', '%%DB_USER%%');
 define('DB_PASS', '%%DB_PASS%%');
