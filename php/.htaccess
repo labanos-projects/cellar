@@ -1,0 +1,17 @@
+Options -Indexes
+
+<IfModule mod_headers.c>
+    Header always set Access-Control-Allow-Origin "*"
+    Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+    Header always set Access-Control-Allow-Headers "Content-Type, Authorization"
+</IfModule>
+
+# Make sure the Authorization header reaches PHP (some CGI/FastCGI setups strip it)
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# Never serve the helper libraries directly
+<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate)\.php$">
+    Require all denied
+</FilesMatch>

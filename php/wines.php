@@ -1,0 +1,77 @@
+<?php
+// Catalogue: wines (vintage-independent labels) with producer and grapes.
+//   GET  wines.php?q=margaux[&style=red][&limit=50]  → search
+//   GET  wines.php?id=1                               → wine + producer + grapes + vintages
+//   POST wines.php {producer_id | producer:{name,country,region}, name, style, …,
+//                   grapes:[{name,percent}], vintages:[2015, 2016]}       → created wine
+//   PUT  wines.php?id=1 {any wine field, producer…, grapes:[…]}           → updated wine
+// The catalogue is shared between users; every call needs a login.
+require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/catalog_lib.php';
+$user = require_user($pdo);
+
+switch (method()) {
+    case 'GET':
+        if (isset($_GET['id'])) {
+            $w = load_wine($pdo, (int)$_GET['id']);
+            $w ? out($w) : fail(404, 'wine not found');
+        }
+        $where = []; $params = [];
+        if (($q = trim($_GET['q'] ?? '')) !== '') {
+            $where[] = "(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ?)";
+            array_push($params, "%$q%", "%$q%", "%$q%", "%$q%");
+        }
+        foreach (['style', 'kind', 'country', 'region'] as $f) {
+            if (!empty($_GET[$f])) { $where[] = "w.$f = ?"; $params[] = $_GET[$f]; }
+        }
+        $limit = max(1, min(200, (int)($_GET['limit'] ?? 50)));
+        $sql = "SELECT w.id, w.name, w.kind, w.style, w.country, w.region, w.appellation,
+                       p.id AS producer_id, p.name AS producer_name,
+                       (SELECT COUNT(*) FROM cellar_vintages v WHERE v.wine_id = w.id) AS vintage_count
+                FROM cellar_wines w JOIN cellar_producers p ON p.id = w.producer_id"
+             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+             . " ORDER BY p.name, w.name LIMIT $limit";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        out($stmt->fetchAll());
+
+    case 'POST':
+        $d = body();
+        $fields = pick($d, WINE_FIELDS);
+        if (empty($fields['name'])) fail(400, 'name required');
+        $pdo->beginTransaction();
+        $fields['producer_id'] = resolve_producer($pdo, $d);
+        $fields['created_by']  = $user['id'];
+        $cols = array_keys($fields);
+        try {
+            $pdo->prepare("INSERT INTO cellar_wines (`" . implode('`,`', $cols) . "`) VALUES (" .
+                          implode(',', array_fill(0, count($cols), '?')) . ")")
+                ->execute(array_values($fields));
+        } catch (PDOException $e) {
+            $pdo->rollBack();
+            if ($e->getCode() == 23000) {
+                $s = $pdo->prepare("SELECT id FROM cellar_wines WHERE producer_id = ? AND name = ?");
+                $s->execute([$fields['producer_id'] ?? 0, $fields['name']]);
+                out(['error' => 'wine already exists', 'id' => (int)$s->fetchColumn()], 409);
+            }
+            throw $e;
+        }
+        $id = (int)$pdo->lastInsertId();
+        if (isset($d['grapes']) && is_array($d['grapes'])) set_grapes($pdo, $id, $d['grapes']);
+        foreach (($d['vintages'] ?? []) as $y) ensure_vintage($pdo, $id, $y);
+        $pdo->commit();
+        out(load_wine($pdo, $id), 201);
+
+    case 'PUT':
+        $id = (int)($_GET['id'] ?? 0);
+        if (!$id || !load_wine($pdo, $id)) fail(404, 'wine not found');
+        $d = body();
+        $fields = pick($d, WINE_FIELDS);
+        $pdo->beginTransaction();
+        if (!empty($d['producer_id']) || !empty($d['producer'])) $fields['producer_id'] = resolve_producer($pdo, $d);
+        if ($fields) update_row($pdo, 'cellar_wines', $id, $fields);
+        if (isset($d['grapes']) && is_array($d['grapes'])) set_grapes($pdo, $id, $d['grapes']);
+        $pdo->commit();
+        out(load_wine($pdo, $id));
+}
+fail(405, 'Method not allowed');

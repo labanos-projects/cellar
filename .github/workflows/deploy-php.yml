@@ -1,0 +1,63 @@
+name: Deploy PHP to labanos.dk/cellar
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'php/**'
+      - '.github/workflows/deploy-php.yml'
+  workflow_dispatch:
+
+env:
+  # labanos.dk is served from webroots/www on one.com (= https://labanos.dk/cellar).
+  LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
+  # Every endpoint except db_connect.php, which holds the real DB credentials and
+  # is placed on the server by hand. ADD NEW ENDPOINTS HERE.
+  DEPLOY_FILES: >-
+    lib.php catalog_lib.php db_migrate.php auth.php wines.php vintages.php
+    bottles.php locations.php .htaccess
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install sshpass
+        run: sudo apt-get install -y sshpass
+
+      - name: Ensure live dir, report differences, back up live files
+        run: |
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+            "set -e; mkdir -p '$LIVE_DIR' ~/cellar-backups/$STAMP; cd '$LIVE_DIR';
+             [ -e db_connect.php ] || echo 'MISSING db_connect.php' >&2;
+             for f in $DEPLOY_FILES; do [ -e \"\$f\" ] && cp -p \"\$f\" ~/cellar-backups/$STAMP/ || true; done;
+             sha256sum *.php .htaccess 2>/dev/null || true" > live.sha 2> live.err || { cat live.err; exit 1; }
+          grep -q 'MISSING db_connect.php' live.err && \
+            echo "::warning title=db_connect.php missing::Place the credentialed db_connect.php in $LIVE_DIR by hand — endpoints return 500 until then."
+          DIFF=""; NEW=""
+          for f in php/*.php php/.htaccess; do
+            b=$(basename "$f"); [ "$b" = "db_connect.php" ] && continue
+            live=$(awk -v n="$b" '$2==n {print $1}' live.sha)
+            repo=$(sha256sum "$f" | cut -d' ' -f1)
+            if [ -z "$live" ]; then NEW="$NEW $b"; elif [ "$live" != "$repo" ]; then DIFF="$DIFF $b"; fi
+          done
+          echo "::notice title=Changed on live::${DIFF:- none}"
+          echo "::notice title=New on live::${NEW:- none}"
+          echo "::notice title=Backup::~/cellar-backups/$STAMP"
+
+      - name: Deploy via SFTP
+        run: |
+          {
+            echo "cd $LIVE_DIR"
+            for f in $DEPLOY_FILES; do echo "put php/$f $f"; done
+            echo "ls -l"
+          } > batch.txt
+          sshpass -p "${{ secrets.SFTP_PASS }}" sftp -o BatchMode=no -b batch.txt \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -P ${{ secrets.SFTP_PORT }} \
+            "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
