@@ -40,9 +40,12 @@ function findStep(root, initial = '') {
   const input = h('input', { type: 'search', class: 'search', placeholder: 'Producer or wine name', value: initial,
     'aria-label': 'Find a wine', autofocus: true, oninput: debounce((e) => search(e.target.value), 250) });
 
-  mount(root, header('Add bottles'), h('div', { class: 'filters' }, input), results, h('div', { class: 'block' }, newBtn));
+  mount(root, header('Add bottles'),
+    h('a', { class: 'btn btn-primary btn-wide btn-shoot scan-cta', href: '#/scan' }, 'Scan a label'),
+    h('p', { class: 'or' }, 'or find it by name'),
+    h('div', { class: 'filters' }, input), results, h('div', { class: 'block' }, newBtn));
   search(initial);
-  input.focus();
+  if (initial) input.focus();
 }
 
 function newWineStep(root, guess = '') {

@@ -25,7 +25,8 @@ export async function cellarView(root) {
     if (!allRows.length) {
       mount(list, h('div', { class: 'empty' },
         h('p', {}, 'Your cellar is empty.'),
-        h('a', { class: 'btn btn-primary', href: '#/add' }, 'Add your first bottle')));
+        h('a', { class: 'btn btn-primary', href: '#/scan' }, 'Scan your first bottle'),
+        h('a', { class: 'link', href: '#/add' }, 'or add one by name')));
       return;
     }
     if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, 'No bottles match these filters.')); return; }
