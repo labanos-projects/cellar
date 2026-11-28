@@ -1,8 +1,10 @@
 <?php
 // Shared DB connection — require_once from each endpoint.
 // TEMPLATE: keep the placeholders below. The deploy workflow replaces them with
-// the DB_* GitHub secrets on the runner just before upload.
-define('DB_HOST', '%%DB_HOST%%');
+// the DB_NAME / DB_USER / DB_PASS GitHub secrets on the runner just before upload.
+// Host is fixed: PHP runs on the same one.com machine as MySQL. (The org-level
+// DB_HOST secret is the address used from the SSH box by di's migrate.yml — not this.)
+define('DB_HOST', 'localhost');
 define('DB_NAME', '%%DB_NAME%%');
 define('DB_USER', '%%DB_USER%%');
 define('DB_PASS', '%%DB_PASS%%');
