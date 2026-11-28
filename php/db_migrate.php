@@ -1,0 +1,175 @@
+<?php
+// Schema migrations — idempotent, safe to call on every request.
+//
+// All tables are prefixed `cellar_` because the labanos.dk MySQL schema is
+// shared with investtracker, fitness_buddy and di.
+//
+// Model in one breath:
+//   catalogue (shared by all users)  producers → wines → vintages (+ grapes, market prices)
+//   user data (owned by users.id)    locations, bottles (one row per physical bottle), tastings
+//   auth                             cellar_sessions → shared `users` table
+
+function run_migrations($pdo) {
+
+    // ── Auth ──────────────────────────────────────────────────────────────
+    // Logins use the shared `users` table (same email/password as investtracker),
+    // but sessions live here so logging into the cellar doesn't rotate
+    // users.api_token and log you out of investtracker. Only a SHA-256 of the
+    // bearer token is stored.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_sessions (
+        token_hash  CHAR(64) PRIMARY KEY,
+        user_id     INT NOT NULL,
+        created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at  DATETIME NOT NULL,
+        KEY idx_cs_user (user_id),
+        CONSTRAINT fk_cs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // ── Catalogue (shared metadata) ───────────────────────────────────────
+    // Winery / château / distillery.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_producers (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        name        VARCHAR(200) NOT NULL,
+        country     VARCHAR(100) NULL,
+        region      VARCHAR(100) NULL,
+        website     VARCHAR(300) NULL,
+        notes       TEXT NULL,
+        created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_producer (name, country)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_grapes (
+        id     INT AUTO_INCREMENT PRIMARY KEY,
+        name   VARCHAR(100) NOT NULL,
+        color  ENUM('red','white','other') NOT NULL DEFAULT 'other',
+        UNIQUE KEY uniq_grape (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // A label independent of vintage, e.g. "Château Margaux — Grand Vin" or
+    // "Lagavulin 16 Year Old". kind='spirit' is there so whisky fits later
+    // without a new table.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_wines (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        producer_id     INT NOT NULL,
+        name            VARCHAR(200) NOT NULL COMMENT 'cuvée / bottling name',
+        kind            ENUM('wine','spirit') NOT NULL DEFAULT 'wine',
+        style           ENUM('red','white','rose','orange','sparkling','dessert','fortified','whisky','other') NOT NULL DEFAULT 'red',
+        country         VARCHAR(100) NULL,
+        region          VARCHAR(100) NULL COMMENT 'e.g. Bordeaux, Piemonte, Islay',
+        subregion       VARCHAR(100) NULL COMMENT 'e.g. Médoc, Langhe',
+        appellation     VARCHAR(150) NULL COMMENT 'e.g. Margaux AOC, Barolo DOCG',
+        classification  VARCHAR(100) NULL COMMENT 'e.g. 1er Grand Cru Classé, Riserva',
+        lwin7           CHAR(7) NULL COMMENT 'Liv-ex LWIN wine id — stable key for external data',
+        external_ids    JSON NULL COMMENT 'other source ids, e.g. {\"vivino\": 123}',
+        notes           TEXT NULL,
+        created_by      INT NULL,
+        created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_wine (producer_id, name),
+        UNIQUE KEY uniq_wine_lwin (lwin7),
+        KEY idx_wine_region (country, region),
+        CONSTRAINT fk_wine_producer FOREIGN KEY (producer_id) REFERENCES cellar_producers(id),
+        CONSTRAINT fk_wine_creator  FOREIGN KEY (created_by)  REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_wine_grapes (
+        wine_id   INT NOT NULL,
+        grape_id  INT NOT NULL,
+        percent   TINYINT UNSIGNED NULL,
+        PRIMARY KEY (wine_id, grape_id),
+        CONSTRAINT fk_wg_wine  FOREIGN KEY (wine_id)  REFERENCES cellar_wines(id)  ON DELETE CASCADE,
+        CONSTRAINT fk_wg_grape FOREIGN KEY (grape_id) REFERENCES cellar_grapes(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // One row per wine per year. vintage = 0 means non-vintage (NV) — kept
+    // NOT NULL so the unique key works. Drinking window = aging potential.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_vintages (
+        id               INT AUTO_INCREMENT PRIMARY KEY,
+        wine_id          INT NOT NULL,
+        vintage          SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 = NV',
+        alcohol_pct      DECIMAL(4,1) NULL,
+        drink_from       SMALLINT UNSIGNED NULL,
+        drink_until      SMALLINT UNSIGNED NULL,
+        peak_from        SMALLINT UNSIGNED NULL,
+        peak_until       SMALLINT UNSIGNED NULL,
+        window_source    VARCHAR(100) NULL COMMENT 'where the drinking window came from (manual, critic, …)',
+        lwin11           CHAR(11) NULL COMMENT 'LWIN7 + vintage',
+        label_image_url  VARCHAR(500) NULL,
+        notes            TEXT NULL,
+        created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_vintage (wine_id, vintage),
+        UNIQUE KEY uniq_vintage_lwin (lwin11),
+        CONSTRAINT fk_vintage_wine FOREIGN KEY (wine_id) REFERENCES cellar_wines(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Price development: observed market prices per vintage and bottle size,
+    // one row per source per day. Filled by importers later.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_market_prices (
+        id           INT AUTO_INCREMENT PRIMARY KEY,
+        vintage_id   INT NOT NULL,
+        size_ml      SMALLINT UNSIGNED NOT NULL DEFAULT 750,
+        source       VARCHAR(50) NOT NULL,
+        price        DECIMAL(10,2) NOT NULL,
+        currency     CHAR(3) NOT NULL,
+        observed_on  DATE NOT NULL,
+        url          VARCHAR(500) NULL,
+        UNIQUE KEY uniq_price (vintage_id, size_ml, source, observed_on),
+        CONSTRAINT fk_price_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // ── User data ─────────────────────────────────────────────────────────
+    // Where bottles are kept: "Vinkøleskab", "Kælder – reol A", "Lager hos X".
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_locations (
+        id           INT AUTO_INCREMENT PRIMARY KEY,
+        user_id      INT NOT NULL,
+        name         VARCHAR(100) NOT NULL,
+        description  VARCHAR(500) NULL,
+        sort_order   INT NOT NULL DEFAULT 0,
+        UNIQUE KEY uniq_location (user_id, name),
+        CONSTRAINT fk_loc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // One row per physical bottle. Removing a bottle changes status (never
+    // deletes), so consumption history and cost basis are kept.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_bottles (
+        id                 INT AUTO_INCREMENT PRIMARY KEY,
+        user_id            INT NOT NULL,
+        vintage_id         INT NOT NULL,
+        size_ml            SMALLINT UNSIGNED NOT NULL DEFAULT 750,
+        location_id        INT NULL,
+        position           VARCHAR(50) NULL COMMENT 'rack / bin / slot within the location',
+        status             ENUM('in_cellar','consumed','gifted','sold','lost') NOT NULL DEFAULT 'in_cellar',
+        purchase_date      DATE NULL,
+        purchase_price     DECIMAL(10,2) NULL COMMENT 'per bottle',
+        purchase_currency  CHAR(3) NOT NULL DEFAULT 'DKK',
+        vendor             VARCHAR(150) NULL,
+        photo_url          VARCHAR(500) NULL,
+        notes              VARCHAR(1000) NULL,
+        added_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        removed_at         DATETIME NULL,
+        removal_note       VARCHAR(500) NULL,
+        KEY idx_bottle_user_status (user_id, status),
+        KEY idx_bottle_vintage (vintage_id),
+        CONSTRAINT fk_bottle_user     FOREIGN KEY (user_id)     REFERENCES users(id)            ON DELETE CASCADE,
+        CONSTRAINT fk_bottle_vintage  FOREIGN KEY (vintage_id)  REFERENCES cellar_vintages(id),
+        CONSTRAINT fk_bottle_location FOREIGN KEY (location_id) REFERENCES cellar_locations(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Personal tasting notes. bottle_id is optional (you can note a wine you
+    // drank at a restaurant). rating on a 100-point scale.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_tastings (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        user_id     INT NOT NULL,
+        vintage_id  INT NOT NULL,
+        bottle_id   INT NULL,
+        tasted_on   DATE NOT NULL,
+        rating      DECIMAL(4,1) NULL,
+        notes       TEXT NULL,
+        created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_tasting_user_vintage (user_id, vintage_id),
+        CONSTRAINT fk_tasting_user    FOREIGN KEY (user_id)    REFERENCES users(id)           ON DELETE CASCADE,
+        CONSTRAINT fk_tasting_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id),
+        CONSTRAINT fk_tasting_bottle  FOREIGN KEY (bottle_id)  REFERENCES cellar_bottles(id)  ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
