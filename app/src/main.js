@@ -1,0 +1,62 @@
+import '@fontsource-variable/source-serif-4';
+import './styles.css';
+import { h, mount, go } from './dom.js';
+import { session, setUnauthorizedHandler } from './api.js';
+import { loginView } from './views/login.js';
+import { cellarView } from './views/cellar.js';
+import { vintageView } from './views/vintage.js';
+import { addView } from './views/add.js';
+import { historyView } from './views/history.js';
+import { placesView } from './views/places.js';
+
+// Hash routing: works the same on a web host, from a file and in Capacitor.
+const routes = [
+  [/^\/$/, cellarView, 'cellar'],
+  [/^\/v\/(\d+)$/, vintageView, 'cellar'],
+  [/^\/add(?:\/(\d+))?$/, addView, 'add'],
+  [/^\/history$/, historyView, 'history'],
+  [/^\/places$/, placesView, 'places'],
+];
+
+const TABS = [
+  ['cellar', '#/', 'Cellar', 'M7 3h10v4l2 3v11H5V10l2-3zM9 13h6'],
+  ['add', '#/add', 'Add', 'M12 5v14M5 12h14'],
+  ['history', '#/history', 'Drunk', 'M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7'],
+  ['places', '#/places', 'Places', 'M4 20V9l8-5 8 5v11M9 20v-6h6v6'],
+];
+
+const icon = (d) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', d); svg.append(p);
+  return svg;
+};
+
+const app = document.getElementById('app');
+
+setUnauthorizedHandler(() => { session.clear(); render(); });
+
+function render() {
+  if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { go('/'); render(); } })); return; }
+  const path = location.hash.replace(/^#/, '') || '/';
+  let view = cellarView, params = [], tab = 'cellar';
+  for (const [re, v, t] of routes) {
+    const m = path.match(re);
+    if (m) { view = v; params = m.slice(1); tab = t; break; }
+  }
+  const main = h('main', { class: 'screen', id: 'screen' });
+  const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' },
+    TABS.map(([key, href, label, d]) =>
+      h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false },
+        icon(d), h('span', {}, label))));
+  mount(app, main, nav);
+  window.scrollTo(0, 0);
+  Promise.resolve(view(main, ...params)).catch((e) => {
+    mount(main, h('div', { class: 'empty' }, h('p', {}, e.message || 'Something went wrong.'),
+      h('button', { class: 'btn', onclick: render }, 'Try again')));
+  });
+}
+
+window.addEventListener('hashchange', render);
+render();

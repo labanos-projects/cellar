@@ -2,8 +2,8 @@
 // The logged-in user's bottles — one row per physical bottle.
 //
 //   GET  bottles.php                       → cellar summary, one row per vintage+size with count
-//        ?status=in_cellar (default) | consumed | gifted | sold | lost | all
-//        ?location_id=…  ?style=…  ?q=…
+//        ?status=in_cellar (default) | consumed | gifted | sold | lost | removed (= not in cellar) | all
+//        ?vintage_id=…  ?location_id=…  ?style=…  ?q=…
 //   GET  bottles.php?view=list [same filters] → individual bottles
 //   GET  bottles.php?id=1                  → one bottle
 //
@@ -51,10 +51,13 @@ if ($method === 'GET') {
 
     $where = ['b.user_id = ?']; $params = [$uid];
     $status = $_GET['status'] ?? 'in_cellar';
-    if ($status !== 'all') {
+    if ($status === 'removed') {
+        $where[] = "b.status <> 'in_cellar'";
+    } elseif ($status !== 'all') {
         if (!in_array($status, STATUSES, true)) fail(400, 'invalid status');
         $where[] = 'b.status = ?'; $params[] = $status;
     }
+    if (!empty($_GET['vintage_id']))  { $where[] = 'b.vintage_id = ?';  $params[] = (int)$_GET['vintage_id']; }
     if (!empty($_GET['location_id'])) { $where[] = 'b.location_id = ?'; $params[] = (int)$_GET['location_id']; }
     if (!empty($_GET['style']))       { $where[] = 'w.style = ?';       $params[] = $_GET['style']; }
     if (($q = trim($_GET['q'] ?? '')) !== '') {

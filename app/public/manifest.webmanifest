@@ -1,0 +1,12 @@
+{
+  "name": "Cellar",
+  "short_name": "Cellar",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E4E7E2",
+  "theme_color": "#E4E7E2",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

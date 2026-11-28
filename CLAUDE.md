@@ -1,7 +1,7 @@
 # CLAUDE.md — Cellar
 
 Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
-`di` and `investtracker`: static vanilla-JS frontend (GitHub Pages, not built yet)
+`di` and `investtracker`: plain-JS frontend (`app/`, built with Vite, Capacitor-ready)
 + self-contained PHP endpoints on `labanos.dk/cellar` + the shared MySQL schema.
 
 ## Stack
@@ -10,7 +10,12 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   helpers (`require_user`, `fail`, `out`, `body`, `method`, `pick`, `update_row`).
 - **Database:** shared labanos.dk MySQL (one schema with di / investtracker / fitness_buddy).
   **Every table this app owns is prefixed `cellar_`.**
-- **Frontend:** not started. Plan: plain HTML/JS at repo root, no bundler (same as di).
+- **Frontend:** `app/` — plain JS ES modules + **Vite** (unlike di: the build step is there
+  so the app can be wrapped with **Capacitor** for the App Store / Play later). Relative base,
+  hash routing, absolute API base, bearer-token auth, safe-area CSS. See `app/README.md`.
+  Live at `https://labanos.dk/cellar/app/` (`labanos.dk/cellar/` redirects there), deployed by
+  `.github/workflows/deploy-app.yml` (build → SFTP → smoke test). No UI framework; keep it that
+  way unless we agree otherwise. Text goes in via `h()` (never innerHTML).
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
@@ -61,4 +66,6 @@ changes as guarded `ALTER`s in try/catch, like di).
 ## Working agreements
 - Branch `claude/<topic>` from `main`, small PRs. Peter prefers Claude merges once done.
 - Out-of-scope findings → GitHub issue. Keep `TODO.md` current.
-- Local testing: MariaDB + `php -S` with a copy of the prod `users` table works well.
+- Local testing: MariaDB + `php -S` with a copy of the prod `users` table, the app built with
+  `VITE_API_BASE=http://127.0.0.1:8099`, and Playwright (playwright-core + system Chrome) at a
+  390×844 mobile viewport for end-to-end runs and screenshots.

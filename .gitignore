@@ -1,3 +1,5 @@
 .DS_Store
 *.local.php
 node_modules/
+dist/
+package-lock.json

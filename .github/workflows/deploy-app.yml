@@ -1,0 +1,68 @@
+name: Deploy app to labanos.dk/cellar/app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/deploy-app.yml'
+  workflow_dispatch:
+
+env:
+  APP_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar/app
+  SMOKE_URL: https://labanos.dk/cellar/app/
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        run: |
+          npm install --no-audit --no-fund   # versions are pinned exactly in package.json
+          npm run build
+          ls -la dist dist/assets
+
+      - name: Install sshpass
+        run: sudo apt-get install -y sshpass
+
+      - name: Upload via SFTP
+        run: |
+          # Explicit mkdir/put list: works on any sftp server, no reliance on put -r semantics.
+          {
+            echo "-mkdir $APP_DIR"
+            (cd dist && find . -mindepth 1 -type d | sed 's#^\./##' | sort) | while read -r d; do echo "-mkdir $APP_DIR/$d"; done
+            (cd dist && find . -type f | sed 's#^\./##' | sort) | while read -r f; do echo "put dist/$f $APP_DIR/$f"; done
+          } > batch.txt
+          # assets first, index.html last, so the new shell never points at missing files
+          { grep -v 'index.html' batch.txt; grep 'index.html' batch.txt; } > ordered.txt
+          sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+            "mkdir -p '$APP_DIR'"
+          sshpass -p "${{ secrets.SFTP_PASS }}" sftp -o BatchMode=no -b ordered.txt \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -P ${{ secrets.SFTP_PORT }} \
+            "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
+
+      - name: Smoke test
+        run: |
+          for i in 1 2 3; do
+            CODE=$(curl -s -o page.html -w '%{http_code}' "$SMOKE_URL" || echo 000)
+            [ "$CODE" = "200" ] && grep -q '<div id="app">' page.html && break
+            sleep 5
+          done
+          [ "$CODE" = "200" ] || { echo "::error title=Smoke test failed::$SMOKE_URL → HTTP $CODE"; exit 1; }
+          JS=$(grep -o 'assets/index-[^"]*\.js' page.html | head -1)
+          JCODE=$(curl -s -o /dev/null -w '%{http_code}' "${SMOKE_URL}${JS}")
+          [ "$JCODE" = "200" ] || { echo "::error title=Smoke test failed::${JS} → HTTP $JCODE"; exit 1; }
+          echo "::notice title=Live::$SMOKE_URL (shell + $JS OK)"
