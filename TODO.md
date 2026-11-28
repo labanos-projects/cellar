@@ -6,8 +6,9 @@
 - [x] PHP deploy workflow to labanos.dk/cellar
 
 ## Next — get it live
-- [ ] Copy live `db_connect.php` from `www/di/` to `www/cellar/` on the server
+- [x] Deploy renders `db_connect.php` from org-level DB_* secrets (no manual server steps)
 - [ ] First deploy + smoke test (`GET auth.php` should return 401)
+- [ ] Consider the same secret-rendered `db_connect.php` for `di` (still hand-managed there)
 
 ## Next — frontend v1 (vanilla JS, GitHub Pages)
 - [ ] Login
