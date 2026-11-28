@@ -1,0 +1,31 @@
+import { h } from '../dom.js';
+import { api, session } from '../api.js';
+
+export function loginView({ onLogin }) {
+  const err = h('p', { class: 'form-error', role: 'alert' });
+  const email = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, inputmode: 'email' });
+  const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
+  const btn = h('button', { class: 'btn btn-primary btn-wide', type: 'submit' }, 'Log in');
+
+  const form = h('form', { class: 'login-form', onsubmit: async (e) => {
+    e.preventDefault();
+    err.textContent = ''; btn.disabled = true; btn.textContent = 'Logging in…';
+    try {
+      const u = await api.login(email.value.trim(), pass.value);
+      session.set({ token: u.token, name: u.name, email: u.email });
+      onLogin();
+    } catch (ex) {
+      err.textContent = ex.status === 401 ? 'Wrong email or password.' : ex.message;
+      btn.disabled = false; btn.textContent = 'Log in';
+    }
+  } },
+    h('label', { class: 'field' }, h('span', {}, 'Email'), email),
+    h('label', { class: 'field' }, h('span', {}, 'Password'), pass),
+    err, btn);
+
+  return h('div', { class: 'login' },
+    h('div', { class: 'login-mark' }, h('img', { src: './icon.svg', alt: '', width: 72, height: 72 })),
+    h('h1', { class: 'login-title' }, 'Cellar'),
+    h('p', { class: 'login-sub' }, 'Log in with your labanos.dk account.'),
+    form);
+}

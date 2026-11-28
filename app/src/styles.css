@@ -1,0 +1,231 @@
+/* Cellar — stone & paper, ink text, one garnet accent.
+   The memorable element is the drinking-window band; everything else stays quiet. */
+:root {
+  --stone: #E4E7E2;
+  --paper: #F6F7F3;
+  --ink: #1E2326;
+  --slate: #5B6670;
+  --rule: #CDD2CB;
+  --garnet: #7A1F2B;
+  --garnet-ink: #5E1520;
+  --moss: #4E6B4A;
+  --amber: #A8642A;
+  --serif: 'Source Serif 4 Variable', 'Iowan Old Style', Georgia, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar: 64px;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--stone); color: var(--ink);
+  font: 16px/1.45 var(--sans);
+  -webkit-tap-highlight-color: transparent;
+}
+#app { min-height: 100dvh; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--garnet); outline-offset: 2px; border-radius: 4px; }
+
+.screen {
+  max-width: 640px; margin: 0 auto;
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--tabbar) + var(--safe-bottom) + 24px);
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.top-back { align-items: center; justify-content: flex-start; }
+.title { font: 600 2rem/1.1 var(--serif); margin: 4px 0 2px; letter-spacing: -0.01em; }
+.top-back .title { font-size: 1.5rem; margin: 0; }
+.subtitle { margin: 0; color: var(--slate); font-size: .9rem; }
+.back { border: 0; background: none; font-size: 2rem; line-height: 1; padding: 0 12px 4px 0; color: var(--ink); cursor: pointer; }
+
+/* ── Buttons & links ────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 18px; border-radius: 10px;
+  border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+  font: 600 .95rem var(--sans); text-decoration: none; cursor: pointer;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn-primary { background: var(--garnet); border-color: var(--garnet); color: #fff; }
+.btn-primary:active { background: var(--garnet-ink); }
+.btn-danger { background: #8E2B1F; border-color: #8E2B1F; color: #fff; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--slate); }
+.btn-wide { width: 100%; margin-top: 12px; }
+.btn-small { min-height: 36px; padding: 0 12px; font-size: .85rem; }
+.btn-round { width: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 1.6rem; font-weight: 400; flex: none; }
+.link { border: 0; background: none; padding: 8px 4px; color: var(--garnet); font: 600 .9rem var(--sans); cursor: pointer; text-decoration: none; }
+.link-danger { color: #8E2B1F; }
+
+/* ── Filters ──────────────────────────────────────────── */
+.filters { display: grid; gap: 10px; margin-bottom: 14px; }
+.search, input, select, textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+  font: 16px var(--sans);
+}
+textarea { resize: vertical; }
+input:disabled { opacity: .5; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px;
+  border-radius: 17px; border: 1px solid var(--rule); background: transparent; color: var(--ink);
+  font: 500 .85rem var(--sans); cursor: pointer;
+}
+.chip.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.chip .capsule { width: 6px; height: 14px; }
+.filter-row { display: flex; gap: 8px; }
+.select-small { min-height: 36px; padding: 6px 10px; font-size: .9rem; width: auto; flex: 1; }
+
+/* ── Wine rows ────────────────────────────────────────── */
+.list { display: grid; }
+.list-group { font: 600 .95rem var(--serif); color: var(--slate); margin: 18px 0 4px; }
+.wine-row {
+  display: grid; grid-template-columns: 8px 1fr auto; gap: 12px; align-items: start;
+  padding: 14px 0; border: 0; border-bottom: 1px solid var(--rule);
+  background: none; text-decoration: none; color: inherit; text-align: left; font: inherit; width: 100%;
+}
+button.wine-row { cursor: pointer; }
+.wine-chosen { border: 1px solid var(--rule); border-radius: 12px; padding: 14px; background: var(--paper); grid-template-columns: 8px 1fr; }
+.wine-main { display: grid; gap: 1px; min-width: 0; }
+.producer { font-size: .8rem; color: var(--slate); }
+.wine-name { font: 600 1.15rem/1.25 var(--serif); }
+.meta { font-size: .85rem; color: var(--slate); }
+.meta:empty { display: none; }
+.meta-place { color: var(--ink); opacity: .75; }
+.meta-note { font-style: italic; }
+.wine-side { display: grid; justify-items: end; gap: 2px; }
+.vintage { font: 600 1.35rem/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.count { font-size: .9rem; color: var(--slate); white-space: nowrap; }
+.size { font-size: .75rem; color: var(--slate); }
+.bottle-count { font-weight: 600; color: var(--slate); }
+
+/* Style capsules (the foil on the bottle neck) */
+.capsule { display: block; width: 8px; height: 44px; border-radius: 3px 3px 2px 2px; background: #8A8F94; }
+.cap-red { background: #6E1A26; } .cap-white { background: #D3BE5E; } .cap-rose { background: #DF8F86; }
+.cap-orange { background: #CC8536; } .cap-sparkling { background: #E2D592; box-shadow: inset 0 0 0 1px #C9BA6C; }
+.cap-dessert { background: #C2902A; } .cap-fortified { background: #4F2519; } .cap-whisky { background: #A3602A; }
+
+/* ── Drinking-window band ─────────────────────────────── */
+.band { display: grid; gap: 4px; margin-top: 8px; }
+.band-track { position: relative; height: 6px; border-radius: 3px; background: var(--rule); }
+.band-window { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--slate); }
+.band-peak { position: absolute; top: -2px; bottom: -2px; border-radius: 4px; background: var(--moss); }
+.band-now { position: absolute; top: -5px; width: 2px; height: 16px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.band-text { font-size: .8rem; color: var(--slate); }
+.is-ready .band-window { background: var(--moss); }
+.is-peak .band-window { background: #8FA58B; }
+.is-peak .band-text { color: var(--moss); font-weight: 600; }
+.is-soon .band-window { background: var(--amber); }
+.is-soon .band-text { color: var(--amber); font-weight: 600; }
+.is-past .band-window { background: #9A4B3E; }
+.is-past .band-text { color: #8E2B1F; font-weight: 600; }
+.is-hold .band-window { background: #9AA3AB; }
+.is-empty .band-text { font-style: italic; }
+
+/* ── Detail ───────────────────────────────────────────── */
+.label-card {
+  display: grid; grid-template-columns: 10px 1fr; gap: 16px;
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 20px 18px;
+}
+.label-card .capsule { width: 10px; height: 100%; min-height: 80px; }
+.label-card .producer { margin: 0; font-size: .9rem; }
+.wine-title { font: 600 1.7rem/1.15 var(--serif); margin: 2px 0 8px; }
+.vintage-big { margin: 0; font: 300 2.6rem/1 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -0.02em; }
+.block { margin-top: 22px; }
+.block h2 { font: 600 1.05rem var(--serif); margin: 0 0 8px; }
+.block-head { display: flex; justify-content: space-between; align-items: baseline; }
+.block-head h2 { margin: 0; }
+.block .band { margin-top: 4px; }
+.block .band-track { height: 10px; border-radius: 5px; }
+.block .band-now { top: -5px; height: 20px; }
+.block .band-text { font-size: .9rem; }
+.bottles, .history, .places { list-style: none; margin: 0; padding: 0; }
+.bottle, .place { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.bottle-main, .place-main { flex: 1; display: grid; min-width: 0; }
+.bottle-main small, .place-main small, .history small { color: var(--slate); font-size: .82rem; }
+.place-name { font: 600 1.05rem var(--serif); }
+.history li { display: grid; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--slate); font-size: .9rem; }
+.facts dd { margin: 0; }
+.account { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; }
+
+/* ── Forms ────────────────────────────────────────────── */
+.form { display: grid; gap: 14px; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: .85rem; font-weight: 600; color: var(--slate); }
+.hint { color: var(--slate); font-size: .85rem; margin: 0; }
+.form-error { color: #8E2B1F; font-size: .9rem; margin: 0; min-height: 0; }
+.form-error:empty { display: none; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid-price { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.align-end { align-items: end; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .95rem; }
+.check input { width: 20px; height: 20px; min-height: 0; accent-color: var(--garnet); }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper .btn-small { width: 44px; min-height: 44px; font-size: 1.2rem; }
+.qty-val { font: 600 1.5rem var(--serif); min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice { min-height: 44px; border-radius: 10px; border: 1px solid var(--rule); background: var(--paper); font: 500 .95rem var(--sans); color: var(--ink); cursor: pointer; }
+.choice.on { border-color: var(--garnet); box-shadow: inset 0 0 0 1px var(--garnet); color: var(--garnet); }
+
+/* ── Empty states ─────────────────────────────────────── */
+.empty { text-align: center; padding: 48px 16px; display: grid; gap: 14px; justify-items: center; color: var(--slate); }
+.empty p { margin: 0; font: 1.15rem var(--serif); color: var(--ink); }
+.empty-inline { color: var(--slate); padding: 16px 0; margin: 0; }
+
+/* ── Login ────────────────────────────────────────────── */
+.login { max-width: 380px; margin: 0 auto; padding: calc(var(--safe-top) + 12vh) 24px 40px; }
+.login-mark img { display: block; border-radius: 16px; }
+.login-title { font: 600 2.4rem/1 var(--serif); margin: 20px 0 6px; }
+.login-sub { color: var(--slate); margin: 0 0 24px; }
+.login-form { display: grid; gap: 14px; }
+
+/* ── Bottom tabs ──────────────────────────────────────── */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--tabbar) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
+  background: rgba(246, 247, 243, .94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--rule);
+}
+.tab { display: grid; justify-items: center; align-content: center; gap: 2px; text-decoration: none; color: var(--slate); font-size: .72rem; font-weight: 600; }
+.tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tab.active { color: var(--garnet); }
+
+/* ── Sheet (dialog) ───────────────────────────────────── */
+.sheet {
+  border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 640px;
+  border-radius: 18px 18px 0 0; background: var(--paper); color: var(--ink);
+  max-height: 90dvh;
+}
+.sheet::backdrop { background: rgba(30, 35, 38, .4); }
+.sheet form { display: grid; gap: 14px; padding: 20px 20px calc(20px + var(--safe-bottom)); }
+.sheet-title { font: 600 1.3rem var(--serif); margin: 0; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.sheet[open] { animation: sheet-up .22s ease-out; }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+
+/* ── Toast ────────────────────────────────────────────── */
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-bottom) + 14px); z-index: 20;
+  transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
+  background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 10px; font-size: .92rem;
+  transition: opacity .2s, transform .2s; max-width: calc(100% - 32px);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast-err { background: #8E2B1F; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] { animation: none; }
+  .toast { transition: none; }
+}
+@media (min-width: 720px) {
+  .screen { padding-top: 32px; }
+}

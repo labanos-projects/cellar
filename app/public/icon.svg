@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#E4E7E2"/>
+  <!-- bottle silhouette with a garnet capsule -->
+  <path d="M226 72h60v96c0 22 54 46 54 104v156c0 18-14 32-32 32H204c-18 0-32-14-32-32V272c0-58 54-82 54-104z" fill="#1E2326"/>
+  <rect x="226" y="72" width="60" height="62" rx="4" fill="#7A1F2B"/>
+  <rect x="196" y="300" width="120" height="86" rx="6" fill="#F6F7F3"/>
+  <rect x="216" y="326" width="80" height="8" rx="4" fill="#7A1F2B"/>
+  <rect x="216" y="346" width="56" height="8" rx="4" fill="#5B6670"/>
+</svg>

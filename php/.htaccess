@@ -11,6 +11,9 @@ Options -Indexes
     SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
 </IfModule>
 
+# labanos.dk/cellar/ itself opens the app
+RedirectMatch 302 ^/cellar/?$ /cellar/app/
+
 # Never serve the helper libraries directly
 <FilesMatch "^(lib|catalog_lib|db_connect|db_migrate)\.php$">
     Require all denied
