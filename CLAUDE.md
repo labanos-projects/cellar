@@ -14,9 +14,11 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
-  `php/`. **Add new endpoints to that list.** `db_connect.php` (real credentials) is never
-  deployed — copy the live one from `www/di/` by hand. Uses the `SFTP_HOST`, `SFTP_PORT`,
-  `SFTP_USER`, `SFTP_PASS` secrets defined at **organisation level** in labanos-projects.
+  `php/`. **Add new endpoints to that list.** The repo's `db_connect.php` only has
+  `%%PLACEHOLDERS%%`; the workflow fills them from the `DB_HOST/DB_NAME/DB_USER/DB_PASS`
+  secrets at deploy time, so nothing is managed by hand on the server and credentials are
+  never committed. All secrets (`SFTP_*`, `DB_*`) live at **organisation level** in
+  labanos-projects. Live backups go to `~/cellar-backups/<timestamp>/` (chmod 700).
 
 ## Data model
 Catalogue (shared metadata, any logged-in user can add/edit):
@@ -50,7 +52,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 `auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php`
 
 ## Database — how I (Claude) work with it
-- Credentials only in the hand-managed live `php/db_connect.php`. Never commit them.
+- Credentials only in GitHub secrets (rendered into `db_connect.php` at deploy). Never commit them.
 - SELECT freely. INSERT/UPDATE/DELETE: show a SELECT preview + exact statement and wait
   for an explicit "yes". DROP/ALTER/TRUNCATE/GRANT: never from chat — migration + PR.
 

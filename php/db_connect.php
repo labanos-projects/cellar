@@ -1,7 +1,7 @@
 <?php
 // Shared DB connection — require_once from each endpoint.
-// TEMPLATE: the live copy with real credentials is managed by hand on the
-// server and is never deployed from this repo.
+// TEMPLATE: keep the placeholders below. The deploy workflow replaces them with
+// the DB_* GitHub secrets on the runner just before upload.
 define('DB_HOST', '%%DB_HOST%%');
 define('DB_NAME', '%%DB_NAME%%');
 define('DB_USER', '%%DB_USER%%');
