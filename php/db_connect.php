@@ -17,7 +17,9 @@ try {
         ]
     );
 } catch (Exception $e) {
+    // Only the numeric MySQL code is exposed (1045 = bad user/password,
+    // 2002/2005 = bad host, 1049 = unknown database) — never the message.
     http_response_code(500);
-    echo json_encode(['error' => 'DB connection failed']);
+    echo json_encode(['error' => 'DB connection failed', 'code' => (int)$e->getCode()]);
     exit;
 }
