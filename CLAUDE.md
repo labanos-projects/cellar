@@ -77,7 +77,10 @@ changes as guarded `ALTER`s in try/catch, like di).
   (Danish first, then EU), keeps only offers on sites the search actually visited (grounding
   metadata), and stores one row per shop per day in `cellar_market_prices` (cached per day; "Check
   again" forces a refresh and only replaces today's rows if something was found).
-- Vintage page "Price" block: you paid vs. typical shop price, offers with links, earlier checks.
+- Everything is shown in **DKK**: foreign offers and purchase prices are converted with ECB daily
+  reference rates (`fx_rates()` in prices.php, cached a day in `uploads/fx.json`, 1-hour back-off if
+  the ECB is unreachable). No per-user currency yet.
+- Vintage page "Price" block: you paid vs. typical shop price, shop list collapsed by default, earlier checks.
 - Next: watchlist (`cellar_watchlist`, wines you don't own too) + weekly scheduled refresh and alerts.
 
 ## Database — how I (Claude) work with it
