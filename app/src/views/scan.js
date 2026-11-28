@@ -1,0 +1,230 @@
+import { h, mount, toast, go } from '../dom.js';
+import { api } from '../api.js';
+import { STYLES, SIZES, capsule, vintageLabel, origin } from '../wine.js';
+import { shrinkPhoto } from '../photo.js';
+
+// Scan mode: photo → Gemini reads the label → confirm → saved → next bottle.
+// Built for entering a whole cellar in one go: the place and currency stick
+// between scans, and "Scan next bottle" goes straight back to the camera.
+const PLACE_KEY = 'cellar_scan_place';
+const CUR_KEY = 'cellar_scan_currency';
+const store = {
+  get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+let sessionCount = 0;
+
+export async function scanView(root) {
+  const locations = await api.locations();
+
+  // One pair of file inputs for the whole screen: camera and photo library.
+  // capture="environment" opens the rear camera directly on phones.
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const library = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const onPick = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(f); };
+  camera.addEventListener('change', onPick);
+  library.addEventListener('change', onPick);
+  const body = h('div', { class: 'scan-body' });
+
+  const header = () => h('header', { class: 'top top-back' },
+    h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': 'Back' }, '‹'),
+    h('div', {}, h('h1', { class: 'title' }, 'Scan labels'),
+      h('p', { class: 'subtitle' }, sessionCount ? `${sessionCount} added this session` : 'Photograph the front label, straight on.')));
+
+  const shootButtons = (primaryLabel = 'Take photo') => h('div', { class: 'shoot' },
+    h('button', { class: 'btn btn-primary btn-wide btn-shoot', type: 'button', onclick: () => camera.click() },
+      cameraIcon(), primaryLabel),
+    h('button', { class: 'link', type: 'button', onclick: () => library.click() }, 'Choose from photos'));
+
+  const idle = () => mount(body,
+    h('div', { class: 'scan-intro' },
+      h('div', { class: 'scan-frame', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'), h('span')),
+      h('p', { class: 'hint' }, 'Fill the frame with the label. Good light, no glare. One bottle per photo.')),
+    shootButtons());
+
+  async function read(file) {
+    let shot;
+    try { shot = await shrinkPhoto(file); }
+    catch { mount(body, errorBox('That file isn’t a photo this browser can open.')); return; }
+    mount(body, h('div', { class: 'scan-reading' },
+      h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }),
+      h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Reading the label…')));
+    try {
+      const res = await api.scan(shot.base64);
+      review(res, shot.previewUrl);
+    } catch (e) {
+      mount(body, h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }), errorBox(e.message));
+    }
+  }
+
+  function errorBox(msg) {
+    return h('div', { class: 'scan-error' }, h('p', { class: 'form-error' }, msg), shootButtons('Try another photo'));
+  }
+
+  function review({ label, matches, photo_url }, previewUrl) {
+    const err = h('p', { class: 'form-error', role: 'alert' });
+    const field = (label_, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label_), input);
+    const best = matches[0];
+    let choice = best && best.score >= 85 ? String(best.wine_id) : 'new';
+
+    // ── Which wine is it? ────────────────────────────────────────────────
+    const w = {
+      producer: h('input', { required: true, value: label.producer }),
+      name: h('input', { required: true, value: label.wine_name }),
+      style: h('select', {}, STYLES.map(([k, l]) => h('option', { value: k, selected: k === label.style }, l))),
+      country: h('input', { value: label.country }),
+      region: h('input', { value: label.region }),
+      appellation: h('input', { value: label.appellation }),
+      classification: h('input', { value: label.classification }),
+      grapes: h('input', { value: label.grapes.join(', ') }),
+    };
+    const newFields = h('div', { class: 'new-wine' },
+      h('div', { class: 'grid-2' }, field('Producer', w.producer), field('Wine', w.name)),
+      h('div', { class: 'grid-2' }, field('Style', w.style), field('Country', w.country)),
+      h('div', { class: 'grid-2' }, field('Region', w.region), field('Appellation', w.appellation)),
+      h('div', { class: 'grid-2' }, field('Classification', w.classification), field('Grapes', w.grapes)));
+
+    const opt = (value, title, sub, style) => h('label', { class: `pick${choice === value ? ' on' : ''}` },
+      h('input', { type: 'radio', name: 'wine', value, checked: choice === value,
+        onchange: () => { choice = value; sync(); } }),
+      capsule(style),
+      h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, title), h('small', {}, sub)));
+    const picks = h('div', { class: 'picks', role: 'radiogroup', 'aria-label': 'Which wine is this?' },
+      matches.map((m) => opt(String(m.wine_id), `${m.producer_name} ${m.name}`,
+        m.vintage ? 'Already in your list, this vintage too' : 'Already in your list', m.style)),
+      opt('new', matches.length ? 'A different wine' : `${label.producer} ${label.wine_name}`.trim() || 'New wine',
+        matches.length ? 'Add it as a new wine' : 'New wine — check the details below', label.style));
+    const sync = () => {
+      for (const p of picks.children) p.classList.toggle('on', p.querySelector('input').checked);
+      newFields.hidden = choice !== 'new';
+      const m = matches.find((x) => String(x.wine_id) === choice);
+      const hasWindow = m?.vintage && (m.vintage.drink_from || m.vintage.drink_until);
+      if (winBox) { winBox.hidden = !!hasWindow; }
+    };
+
+    // ── This bottle ──────────────────────────────────────────────────────
+    const nv = h('input', { type: 'checkbox', checked: label.is_non_vintage || (!label.vintage && label.kind === 'spirit') });
+    const year = h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: new Date().getFullYear() + 1,
+      value: label.vintage || '', required: !nv.checked, disabled: nv.checked, placeholder: 'Year' });
+    nv.addEventListener('change', () => { year.disabled = nv.checked; year.required = !nv.checked; });
+
+    let qty = 1;
+    const qtyOut = h('output', { class: 'qty-val' }, '1');
+    const setQty = (n) => { qty = Math.min(120, Math.max(1, n)); qtyOut.textContent = String(qty); };
+    const stepper = h('div', { class: 'stepper' },
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': 'One less' }, '−'), qtyOut,
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': 'One more' }, '+'),
+      h('button', { type: 'button', class: 'link', onclick: () => setQty(6) }, '6'),
+      h('button', { type: 'button', class: 'link', onclick: () => setQty(12) }, '12'));
+
+    const sizes = SIZES.some(([ml]) => ml === label.size_ml) ? SIZES : [...SIZES, [label.size_ml, `${label.size_ml / 10} cl`]];
+    const size = h('select', {}, sizes.map(([ml, l]) => h('option', { value: ml, selected: ml === label.size_ml }, l)));
+    const stickyPlace = store.get(PLACE_KEY);
+    const place = h('select', { onchange: (e) => store.set(PLACE_KEY, e.target.value) },
+      h('option', { value: '' }, locations.length ? 'No place' : 'No places yet'),
+      locations.map((l) => h('option', { value: l.id, selected: String(l.id) === stickyPlace }, l.name)));
+    const price = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Per bottle' });
+    const currency = h('select', { onchange: (e) => store.set(CUR_KEY, e.target.value) },
+      ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c, selected: c === (store.get(CUR_KEY) || 'DKK') }, c)));
+    const vendor = h('input', { placeholder: 'Optional', autocomplete: 'off' });
+
+    const useWin = h('input', { type: 'checkbox', checked: true });
+    const winBox = label.drink_from || label.drink_until
+      ? h('label', { class: 'check window-suggest' }, useWin,
+          h('span', {}, `Use suggested drinking window ${label.drink_from || '?'}–${label.drink_until || '?'}`,
+            h('small', {}, 'An estimate from the label; you can edit it later.')))
+      : null;
+
+    const btn = h('button', { class: 'btn btn-primary btn-wide', type: 'submit' }, 'Add to cellar');
+    const form = h('form', { class: 'form', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        let wineId = Number(choice), wineName;
+        if (choice === 'new') {
+          const val = (k) => w[k].value.trim();
+          const style = val('style');
+          try {
+            const wine = await api.createWine({
+              producer: { name: val('producer'), country: val('country'), region: val('region') },
+              name: val('name'), style, kind: style === 'whisky' ? 'spirit' : label.kind,
+              country: val('country'), region: val('region'), subregion: label.subregion, appellation: val('appellation'),
+              classification: val('classification'), grapes: val('grapes').split(',').map((s) => s.trim()).filter(Boolean),
+            });
+            wineId = wine.id; wineName = `${wine.producer_name} ${wine.name}`;
+          } catch (ex) {
+            if (ex.status === 409 && ex.data?.id) wineId = ex.data.id; else throw ex;
+          }
+        }
+        wineName ||= (() => { const m = matches.find((x) => x.wine_id === wineId); return m ? `${m.producer_name} ${m.name}` : `${w.producer.value} ${w.name.value}`; })();
+        const vintage = nv.checked ? 0 : Number(year.value);
+        const res = await api.addBottles({
+          wine_id: wineId, vintage, qty, size_ml: Number(size.value), location_id: place.value || null,
+          purchase_price: price.value || null, purchase_currency: currency.value, vendor: vendor.value, photo_url,
+        });
+        // Fill gaps on the vintage only — never overwrite what's already there.
+        const v = await api.vintage(res.vintage_id);
+        const patch = {};
+        if (winBox && useWin.checked && !v.drink_from && !v.drink_until) {
+          if (label.drink_from) patch.drink_from = label.drink_from;
+          if (label.drink_until) patch.drink_until = label.drink_until;
+          patch.window_source = 'Estimate from label scan';
+        }
+        if (photo_url && !v.label_image_url) patch.label_image_url = photo_url;
+        if (label.alcohol_pct && !v.alcohol_pct) patch.alcohol_pct = label.alcohol_pct;
+        if (Object.keys(patch).length) await api.updateVintage(res.vintage_id, patch);
+        sessionCount += qty;
+        saved({ name: wineName, vintage, qty, vintageId: res.vintage_id, previewUrl });
+      } catch (ex) {
+        err.textContent = ex.message; btn.disabled = false; btn.textContent = 'Add to cellar';
+      }
+    } },
+      h('div', { class: 'scan-head' },
+        h('img', { class: 'scan-thumb', src: previewUrl, alt: '' }),
+        h('div', {},
+          h('p', { class: 'producer' }, label.producer || 'Unknown producer'),
+          h('p', { class: 'wine-name' }, label.wine_name || 'Unknown wine'),
+          h('p', { class: 'meta' }, [origin(label), label.vintage ? String(label.vintage) : (label.is_non_vintage ? 'NV' : 'Vintage not found')].filter(Boolean).join(', ')))),
+      label.confidence !== 'high' || label.notes
+        ? h('p', { class: `scan-note conf-${label.confidence}` },
+            label.confidence === 'low' ? 'Hard to read — please check everything. ' : label.confidence === 'medium' ? 'Please check the details. ' : '',
+            label.notes)
+        : null,
+      h('div', { class: 'field' }, h('span', {}, 'Which wine is this?'), picks),
+      newFields,
+      h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
+      h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
+      h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
+      h('div', { class: 'grid-price' }, field('Price', price), field('Currency', currency)),
+      field('Bought from', vendor),
+      winBox,
+      err, btn,
+      h('button', { class: 'btn btn-ghost btn-wide', type: 'button', onclick: () => camera.click() }, 'Retake photo'));
+    mount(body, form);
+    sync();
+    window.scrollTo(0, 0);
+  }
+
+  function saved({ name, vintage, qty: n, vintageId, previewUrl }) {
+    mount(root, header(), body, camera, library);
+    mount(body, h('div', { class: 'scan-saved' },
+      h('img', { class: 'scan-thumb', src: previewUrl, alt: '' }),
+      h('div', {},
+        h('p', { class: 'saved-title' }, `Added ${n} × ${name} ${vintageLabel(vintage)}`),
+        h('a', { class: 'link', href: `#/v/${vintageId}` }, 'Open it'))),
+      shootButtons('Scan next bottle'),
+      h('a', { class: 'btn btn-ghost btn-wide', href: '#/' }, 'Done'));
+    toast('Added to your cellar.');
+  }
+
+  mount(root, header(), body, camera, library);
+  idle();
+}
+
+function cameraIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'icon');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z');
+  svg.append(p);
+  return svg;
+}

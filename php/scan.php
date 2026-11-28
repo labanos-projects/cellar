@@ -1,0 +1,196 @@
+<?php
+// Read a bottle label with Gemini and match it against the catalogue.
+//   POST scan.php {image: <base64 jpeg/png/webp, no data: prefix>}
+//   → {label: {...fields...}, matches: [{wine_id, producer_name, name, score, vintage}], photo_url}
+// The photo is stored under uploads/labels/<sha1>.jpg so it can become the
+// vintage's label image. Nothing is written to the catalogue here; the app
+// does that after you confirm.
+require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/ai_config.php';
+$user = require_user($pdo);
+if (method() !== 'POST') fail(405, 'Method not allowed');
+if (GEMINI_API_KEY === '' || strpos(GEMINI_API_KEY, '%%') !== false) {
+    fail(503, 'Label scanning isn’t set up yet (missing GEMINI_API_KEY).');
+}
+@set_time_limit(90);
+
+// ── 1. Validate and store the photo ─────────────────────────────────────────
+$b64 = preg_replace('/^data:[^,]*,/', '', (string)(body()['image'] ?? ''));
+$bin = base64_decode($b64, true);
+if (!$bin) fail(400, 'image (base64) required');
+if (strlen($bin) > 6 * 1024 * 1024) fail(413, 'Photo is too large — max 6 MB');
+$info = @getimagesizefromstring($bin);
+$types = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
+if (!$info || !isset($types[$info[2]])) fail(400, 'Photo must be a JPEG, PNG or WebP image');
+[$mime, $ext] = $types[$info[2]];
+
+$dir = __DIR__ . '/uploads/labels';
+if (!is_dir($dir)) @mkdir($dir, 0755, true);
+$name = sha1($bin) . '.' . $ext;
+$photo_url = null;
+if (is_dir($dir) && (is_file("$dir/$name") || @file_put_contents("$dir/$name", $bin) !== false)) {
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $base  = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+    $photo_url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . "$base/uploads/labels/$name";
+}
+
+// ── 2. Ask Gemini to read the label ─────────────────────────────────────────
+const STYLES = ['red','white','rose','orange','sparkling','dessert','fortified','whisky','other'];
+$schema = [
+    'type' => 'object',
+    'properties' => [
+        'producer'        => ['type' => 'string', 'description' => 'Winery / château / domaine / distillery, as printed. Empty if unreadable.'],
+        'wine_name'       => ['type' => 'string', 'description' => 'Cuvée or bottling name without producer and vintage. If none, use the appellation (e.g. "Puligny-Montrachet") or for spirits the expression (e.g. "16 Year Old").'],
+        'vintage'         => ['type' => 'integer', 'description' => 'Harvest year on the label; 0 if not visible or non-vintage.'],
+        'is_non_vintage'  => ['type' => 'boolean', 'description' => 'True only for explicitly non-vintage products (NV Champagne, most spirits).'],
+        'kind'            => ['type' => 'string', 'enum' => ['wine', 'spirit']],
+        'style'           => ['type' => 'string', 'enum' => STYLES],
+        'country'         => ['type' => 'string'],
+        'region'          => ['type' => 'string', 'description' => 'e.g. Bordeaux, Piemonte, Islay'],
+        'subregion'       => ['type' => 'string', 'description' => 'e.g. Médoc, Langhe; empty if none'],
+        'appellation'     => ['type' => 'string', 'description' => 'e.g. Margaux AOC, Barolo DOCG; empty if none'],
+        'classification'  => ['type' => 'string', 'description' => 'e.g. 1er Grand Cru Classé, Riserva, Grand Cru; empty if none'],
+        'grapes'          => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Grape varieties if printed or firmly established for this wine; empty for spirits'],
+        'alcohol_pct'     => ['type' => 'number', 'description' => 'ABV from the label; 0 if not visible'],
+        'size_ml'         => ['type' => 'integer', 'description' => 'Bottle size in ml from the label (75 cl = 750); 750 for wine / 700 for spirits if not shown'],
+        'drink_from'      => ['type' => 'integer', 'description' => 'Estimated first year of the drinking window for this wine and vintage; 0 if unknown or not applicable'],
+        'drink_until'     => ['type' => 'integer', 'description' => 'Estimated last year of the drinking window; 0 if unknown or not applicable'],
+        'confidence'      => ['type' => 'string', 'enum' => ['high', 'medium', 'low'], 'description' => 'high when producer, wine and vintage are clearly legible'],
+        'notes'           => ['type' => 'string', 'description' => 'One short sentence about anything uncertain; empty if nothing'],
+    ],
+    'required' => ['producer','wine_name','vintage','is_non_vintage','kind','style','country','region','subregion',
+                   'appellation','classification','grapes','alcohol_pct','size_ml','drink_from','drink_until','confidence','notes'],
+];
+$prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue the bottle in a private cellar app. "
+        . "Read the label and fill every field. Use what is printed on the label, plus well-established facts about this "
+        . "specific wine (for example its region or main grape when the appellation implies it). Never invent a vintage: "
+        . "use 0 if no year is visible. Use an empty string for unknown text and 0 for unknown numbers. "
+        . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
+        . "ageing potential, or 0 when there is no vintage or you can't judge. Keep names in their original language and spelling.";
+
+function gemini_call($payload) {
+    $url = GEMINI_API_BASE . '/models/' . rawurlencode(GEMINI_MODEL) . ':generateContent';
+    $json = json_encode($payload);
+    $headers = ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY];
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_HTTPHEADER => $headers,
+                                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 75, CURLOPT_CONNECTTIMEOUT => 10]);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+    } else {
+        $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers),
+                                                 'content' => $json, 'timeout' => 75, 'ignore_errors' => true]]);
+        $raw = @file_get_contents($url, false, $ctx);
+        $code = 0;
+        foreach ($http_response_header ?? [] as $h) if (preg_match('#^HTTP/\S+ (\d+)#', $h, $m)) $code = (int)$m[1];
+        $err = $raw === false ? 'request failed' : '';
+    }
+    return [$code, $raw === false ? null : json_decode($raw, true), $err];
+}
+
+$contents = [['role' => 'user', 'parts' => [
+    ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]],
+    ['text' => $prompt],
+]]];
+// Current API: responseFormat. Older deployments only know responseMimeType + responseJsonSchema.
+$configs = [
+    ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]], 'thinkingConfig' => ['thinkingLevel' => 'LOW']],
+    ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema, 'thinkingConfig' => ['thinkingLevel' => 'LOW']],
+];
+foreach ($configs as $i => $cfg) {
+    [$code, $res, $err] = gemini_call(['contents' => $contents, 'generationConfig' => $cfg]);
+    $msg = $res['error']['message'] ?? '';
+    if ($code === 400 && $i === 0 && preg_match('/responseFormat|Unknown name|Invalid JSON payload/i', $msg)) continue;
+    break;
+}
+if ($code !== 200 || !$res) {
+    error_log("scan.php: Gemini HTTP $code $err " . substr($msg, 0, 300));
+    $why = $code === 429 ? 'Gemini rate limit or quota reached — try again in a minute.'
+         : ($code === 400 || $code === 403 ? 'Gemini rejected the request: ' . substr($msg, 0, 160)
+         : 'Couldn’t reach Gemini — try again.');
+    fail(502, $why);
+}
+$cand = $res['candidates'][0] ?? null;
+$text = '';
+foreach ($cand['content']['parts'] ?? [] as $p) {
+    if (!empty($p['thought'])) continue;
+    if (isset($p['text'])) $text .= $p['text'];
+}
+$label = json_decode(trim(preg_replace('/^```(?:json)?|```$/m', '', $text)), true);
+if (!is_array($label)) {
+    $reason = $cand['finishReason'] ?? ($res['promptFeedback']['blockReason'] ?? 'unknown');
+    error_log("scan.php: unreadable model output, finishReason=$reason");
+    fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
+}
+
+// Normalise so the app can rely on types.
+$str = fn($k) => trim((string)($label[$k] ?? ''));
+$int = fn($k) => (int)($label[$k] ?? 0);
+$out = [
+    'producer' => $str('producer'), 'wine_name' => $str('wine_name'),
+    'vintage' => ($v = $int('vintage')) >= 1900 && $v <= (int)date('Y') + 1 ? $v : 0,
+    'is_non_vintage' => !empty($label['is_non_vintage']),
+    'kind' => in_array($label['kind'] ?? '', ['wine', 'spirit'], true) ? $label['kind'] : 'wine',
+    'style' => in_array($label['style'] ?? '', STYLES, true) ? $label['style'] : 'other',
+    'country' => $str('country'), 'region' => $str('region'), 'subregion' => $str('subregion'),
+    'appellation' => $str('appellation'), 'classification' => $str('classification'),
+    'grapes' => array_values(array_filter(array_map('trim', (array)($label['grapes'] ?? [])))),
+    'alcohol_pct' => (float)($label['alcohol_pct'] ?? 0) ?: null,
+    'size_ml' => in_array($int('size_ml'), [187, 375, 500, 700, 750, 1000, 1500, 3000, 6000], true) ? $int('size_ml') : 750,
+    'drink_from' => $int('drink_from') ?: null, 'drink_until' => $int('drink_until') ?: null,
+    'confidence' => in_array($label['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $label['confidence'] : 'low',
+    'notes' => $str('notes'),
+];
+
+// ── 3. Match against the catalogue ──────────────────────────────────────────
+function norm($s) {
+    $t = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)$s);
+    $t = strtolower($t !== false ? $t : (string)$s);
+    $t = preg_replace('/\b(chateau|domaine|bodega|weingut|tenuta|cantina|the|de|du|des|la|le)\b/', ' ', $t);
+    return trim(preg_replace('/[^a-z0-9]+/', ' ', $t));
+}
+function sim($a, $b) {
+    if ($a === '' || $b === '') return 0;
+    if ($a === $b) return 100;
+    if (strpos($a, $b) !== false || strpos($b, $a) !== false) return 90;
+    similar_text($a, $b, $pct);
+    return $pct;
+}
+$matches = [];
+$np = norm($out['producer']); $nw = norm($out['wine_name']);
+if ($np !== '' || $nw !== '') {
+    $tokens = array_filter(array_merge(explode(' ', $np), explode(' ', $nw)), fn($t) => strlen($t) >= 3);
+    if ($tokens) {
+        $likes = []; $params = [];
+        foreach (array_slice(array_values($tokens), 0, 6) as $t) {
+            $likes[] = '(p.name LIKE ? OR w.name LIKE ?)'; array_push($params, "%$t%", "%$t%");
+        }
+        $s = $pdo->prepare("SELECT w.id, w.name, w.style, w.region, w.country, w.appellation, p.name AS producer_name
+                            FROM cellar_wines w JOIN cellar_producers p ON p.id = w.producer_id
+                            WHERE " . implode(' OR ', $likes) . " LIMIT 50");
+        $s->execute($params);
+        foreach ($s->fetchAll() as $w) {
+            $ps = sim($np, norm($w['producer_name']));
+            $ws = sim($nw, norm($w['name']));
+            $score = (int)round($np !== '' ? 0.55 * $ps + 0.45 * $ws : $ws);
+            if ($ps < 60 && $score < 70) continue;
+            $matches[] = ['wine_id' => (int)$w['id'], 'producer_name' => $w['producer_name'], 'name' => $w['name'],
+                          'style' => $w['style'], 'region' => $w['region'], 'country' => $w['country'],
+                          'appellation' => $w['appellation'], 'score' => $score];
+        }
+        usort($matches, fn($a, $b) => $b['score'] <=> $a['score']);
+        $matches = array_slice($matches, 0, 3);
+        // Is the scanned vintage already in the catalogue for these wines?
+        $vs = $pdo->prepare("SELECT id, drink_from, drink_until, label_image_url FROM cellar_vintages WHERE wine_id = ? AND vintage = ?");
+        foreach ($matches as &$m) {
+            $vs->execute([$m['wine_id'], $out['vintage']]);
+            $m['vintage'] = $vs->fetch() ?: null;
+        }
+        unset($m);
+    }
+}
+
+out(['label' => $out, 'matches' => $matches, 'photo_url' => $photo_url, 'model' => GEMINI_MODEL]);

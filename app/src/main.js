@@ -8,12 +8,14 @@ import { vintageView } from './views/vintage.js';
 import { addView } from './views/add.js';
 import { historyView } from './views/history.js';
 import { placesView } from './views/places.js';
+import { scanView } from './views/scan.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
   [/^\/$/, cellarView, 'cellar'],
   [/^\/v\/(\d+)$/, vintageView, 'cellar'],
   [/^\/add(?:\/(\d+))?$/, addView, 'add'],
+  [/^\/scan$/, scanView, 'add'],
   [/^\/history$/, historyView, 'history'],
   [/^\/places$/, placesView, 'places'],
 ];

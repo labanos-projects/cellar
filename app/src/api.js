@@ -60,6 +60,8 @@ export const api = {
   vintage: (id) => call('GET', 'vintages.php', { query: { id } }),
   updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
 
+  scan: (image) => call('POST', 'scan.php', { body: { image } }),
+
   locations: () => call('GET', 'locations.php'),
   createLocation: (b) => call('POST', 'locations.php', { body: b }),
   updateLocation: (id, b) => call('PUT', 'locations.php', { query: { id }, body: b }),
