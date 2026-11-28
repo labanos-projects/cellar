@@ -6,10 +6,10 @@
 // vintage's label image. Nothing is written to the catalogue here; the app
 // does that after you confirm.
 require_once __DIR__ . '/lib.php';
-require_once __DIR__ . '/ai_config.php';
+require_once __DIR__ . '/gemini_lib.php';
 $user = require_user($pdo);
 if (method() !== 'POST') fail(405, 'Method not allowed');
-if (GEMINI_API_KEY === '' || strpos(GEMINI_API_KEY, '%%') !== false) {
+if (!gemini_ready()) {
     fail(503, 'Label scanning isn’t set up yet (missing GEMINI_API_KEY).');
 }
 @set_time_limit(90);
@@ -68,63 +68,11 @@ $prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue
         . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
         . "ageing potential, or 0 when there is no vintage or you can't judge. Keep names in their original language and spelling.";
 
-function gemini_call($payload) {
-    $url = GEMINI_API_BASE . '/models/' . rawurlencode(GEMINI_MODEL) . ':generateContent';
-    $json = json_encode($payload);
-    $headers = ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY];
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_HTTPHEADER => $headers,
-                                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 75, CURLOPT_CONNECTTIMEOUT => 10]);
-        $raw = curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err = curl_error($ch);
-        curl_close($ch);
-    } else {
-        $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers),
-                                                 'content' => $json, 'timeout' => 75, 'ignore_errors' => true]]);
-        $raw = @file_get_contents($url, false, $ctx);
-        $code = 0;
-        foreach ($http_response_header ?? [] as $h) if (preg_match('#^HTTP/\S+ (\d+)#', $h, $m)) $code = (int)$m[1];
-        $err = $raw === false ? 'request failed' : '';
-    }
-    return [$code, $raw === false ? null : json_decode($raw, true), $err];
-}
-
-$contents = [['role' => 'user', 'parts' => [
+[$label] = gemini_json([
     ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]],
     ['text' => $prompt],
-]]];
-// Current API: responseFormat. Older deployments only know responseMimeType + responseJsonSchema.
-$configs = [
-    ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]], 'thinkingConfig' => ['thinkingLevel' => 'LOW']],
-    ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema, 'thinkingConfig' => ['thinkingLevel' => 'LOW']],
-];
-foreach ($configs as $i => $cfg) {
-    [$code, $res, $err] = gemini_call(['contents' => $contents, 'generationConfig' => $cfg]);
-    $msg = $res['error']['message'] ?? '';
-    if ($code === 400 && $i === 0 && preg_match('/responseFormat|Unknown name|Invalid JSON payload/i', $msg)) continue;
-    break;
-}
-if ($code !== 200 || !$res) {
-    error_log("scan.php: Gemini HTTP $code $err " . substr($msg, 0, 300));
-    $why = $code === 429 ? 'Gemini rate limit or quota reached — try again in a minute.'
-         : ($code === 400 || $code === 403 ? 'Gemini rejected the request: ' . substr($msg, 0, 160)
-         : 'Couldn’t reach Gemini — try again.');
-    fail(502, $why);
-}
-$cand = $res['candidates'][0] ?? null;
-$text = '';
-foreach ($cand['content']['parts'] ?? [] as $p) {
-    if (!empty($p['thought'])) continue;
-    if (isset($p['text'])) $text .= $p['text'];
-}
-$label = json_decode(trim(preg_replace('/^```(?:json)?|```$/m', '', $text)), true);
-if (!is_array($label)) {
-    $reason = $cand['finishReason'] ?? ($res['promptFeedback']['blockReason'] ?? 'unknown');
-    error_log("scan.php: unreadable model output, finishReason=$reason");
-    fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
-}
+], $schema);
+if (!is_array($label)) fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
 
 // Normalise so the app can rely on types.
 $str = fn($k) => trim((string)($label[$k] ?? ''));

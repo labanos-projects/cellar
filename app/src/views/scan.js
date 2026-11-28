@@ -1,5 +1,6 @@
 import { h, mount, toast, go } from '../dom.js';
 import { api } from '../api.js';
+import { purchasePrice } from '../price.js';
 import { STYLES, SIZES, capsule, vintageLabel, origin } from '../wine.js';
 import { shrinkPhoto } from '../photo.js';
 
@@ -110,7 +111,7 @@ export async function scanView(root) {
 
     let qty = 1;
     const qtyOut = h('output', { class: 'qty-val' }, '1');
-    const setQty = (n) => { qty = Math.min(120, Math.max(1, n)); qtyOut.textContent = String(qty); };
+    const setQty = (n) => { qty = Math.min(120, Math.max(1, n)); qtyOut.textContent = String(qty); price.update(); };
     const stepper = h('div', { class: 'stepper' },
       h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': 'One less' }, '−'), qtyOut,
       h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': 'One more' }, '+'),
@@ -123,9 +124,9 @@ export async function scanView(root) {
     const place = h('select', { onchange: (e) => store.set(PLACE_KEY, e.target.value) },
       h('option', { value: '' }, locations.length ? 'No place' : 'No places yet'),
       locations.map((l) => h('option', { value: l.id, selected: String(l.id) === stickyPlace }, l.name)));
-    const price = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Per bottle' });
     const currency = h('select', { onchange: (e) => store.set(CUR_KEY, e.target.value) },
       ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c, selected: c === (store.get(CUR_KEY) || 'DKK') }, c)));
+    const price = purchasePrice(() => qty, currency);
     const vendor = h('input', { placeholder: 'Optional', autocomplete: 'off' });
 
     const useWin = h('input', { type: 'checkbox', checked: true });
@@ -159,7 +160,7 @@ export async function scanView(root) {
         const vintage = nv.checked ? 0 : Number(year.value);
         const res = await api.addBottles({
           wine_id: wineId, vintage, qty, size_ml: Number(size.value), location_id: place.value || null,
-          purchase_price: price.value || null, purchase_currency: currency.value, vendor: vendor.value, photo_url,
+          purchase_price: price.perBottle(), purchase_currency: currency.value, vendor: vendor.value, photo_url,
         });
         // Fill gaps on the vintage only — never overwrite what's already there.
         const v = await api.vintage(res.vintage_id);
@@ -194,7 +195,7 @@ export async function scanView(root) {
       h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
       h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
       h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
-      h('div', { class: 'grid-price' }, field('Price', price), field('Currency', currency)),
+      h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
       field('Bought from', vendor),
       winBox,
       err, btn,
