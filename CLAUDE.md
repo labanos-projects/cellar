@@ -56,7 +56,18 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php`
+`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php`
+
+## Label scanning
+- App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
+  device → `scan.php` → **Gemini** (`gemini-3.8-flash`, thinking LOW, JSON-schema output via
+  `generationConfig.responseFormat`, falls back to `responseJsonSchema`) → normalised fields + up to 3
+  catalogue matches (fuzzy on producer + wine name) → user confirms → normal wines/bottles endpoints.
+- Saving only **fills gaps** on the vintage (window, label photo, ABV) — never overwrites.
+- Photos are stored in `cellar/uploads/labels/<sha1>.<ext>` on the server (not in the repo).
+- Key: org-level secret **`GEMINI_API_KEY`**, rendered into `php/ai_config.php` at deploy
+  (model name is set there too). Missing key → scan.php answers 503 "not set up"; nothing else breaks.
+- Local testing: `/tmp/e2e/mock_gemini.py`-style mock + `GEMINI_API_BASE` pointed at it.
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.

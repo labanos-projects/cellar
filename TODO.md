@@ -22,6 +22,13 @@
 - [ ] Edit wine details (producer, region, grapes) from the detail page
 - [ ] Cellar value summary (sum of purchase prices)
 
+## Label scanning (Gemini)
+- [x] Scan mode: camera → Gemini reads label → match catalogue → confirm qty/place/price → scan next
+- [x] Label photo stored and shown on the wine page; estimated drinking window offered
+- [ ] Add org secret `GEMINI_API_KEY` (Peter)
+- [ ] Tune prompt/model after the first ~20 real bottles (try `gemini-3.5-flash-lite` if cost matters)
+- [ ] Back-label scan (grapes, ABV) / several bottles in one photo
+
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)
 - [ ] Camera plugin for label photos, Preferences plugin for the session
@@ -29,7 +36,6 @@
 - [ ] Real app icons / splash
 
 ## Later
-- [ ] Label photo → image recognition to prefill wine/vintage (photo upload endpoint + storage)
 - [ ] tastings.php endpoint
 - [ ] External data: drinking windows, market prices (importer → `cellar_market_prices`), LWIN matching
 - [ ] Critic / community ratings table
