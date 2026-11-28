@@ -1,9 +1,9 @@
 <?php
 // Shared DB connection — require_once from each endpoint.
-// TEMPLATE: keep the placeholders below. The deploy workflow replaces them with
-// the DB_NAME / DB_USER / DB_PASS GitHub secrets on the runner just before upload.
-// Host is fixed: PHP runs on the same one.com machine as MySQL. (The org-level
-// DB_HOST secret is the address used from the SSH box by di's migrate.yml — not this.)
+// TEMPLATE: keep the placeholders below. On deploy, deploy/render_db_connect.sh
+// replaces the three placeholder lines ON THE SERVER with the matching define()
+// lines from di's live db_connect.php. Host is fixed: PHP runs on the same
+// one.com machine as MySQL.
 define('DB_HOST', 'localhost');
 define('DB_NAME', '%%DB_NAME%%');
 define('DB_USER', '%%DB_USER%%');

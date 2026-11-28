@@ -6,9 +6,9 @@
 - [x] PHP deploy workflow to labanos.dk/cellar
 
 ## Next — get it live
-- [x] Deploy renders `db_connect.php` from org-level DB_* secrets (no manual server steps)
+- [x] Deploy builds `db_connect.php` on the server from di's live config (no manual steps, no DB secrets)
 - [ ] First deploy + smoke test (`GET auth.php` should return 401)
-- [ ] Consider the same secret-rendered `db_connect.php` for `di` (still hand-managed there)
+- [ ] Org `DB_*` secrets don't match the live app credentials (1045) — check what di's migrate.yml actually uses them for
 
 ## Next — frontend v1 (vanilla JS, GitHub Pages)
 - [ ] Login
