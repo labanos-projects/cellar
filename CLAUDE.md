@@ -68,6 +68,11 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Key: org-level secret **`GEMINI_API_KEY`**, rendered into `php/ai_config.php` at deploy
   (model name is set there too). Missing key → scan.php answers 503 "not set up"; nothing else breaks.
 - Local testing: `/tmp/e2e/mock_gemini.py`-style mock + `GEMINI_API_BASE` pointed at it.
+- **Search & voice** (Add screen): local catalogue search as you type, plus "Look up “…”" which sends the
+  text to `scan.php {text}` → Gemini + `google_search` identifies the wine and also picks out qty, price
+  (per bottle / for all), currency and shop → same confirm screen as a photo (`lookUp()` in scan.js).
+  Voice uses the browser's SpeechRecognition (`src/voice.js`, DA/EN toggle, default da-DK); the final
+  transcript goes straight to the lookup. No recognition API → mic hidden (keyboard dictation still works).
 - Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
 
 ## Prices
