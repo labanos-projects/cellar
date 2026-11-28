@@ -301,3 +301,8 @@ button.wine-row { cursor: pointer; }
 .price-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .price-foot .hint { margin: 0; }
 .searching { display: flex; align-items: center; gap: 10px; color: var(--slate); margin: 8px 0; }
+.shops summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: var(--garnet); list-style: none; display: flex; align-items: center; gap: 6px; }
+.shops summary::-webkit-details-marker { display: none; }
+.shops summary::after { content: '›'; font-size: 1.2rem; line-height: 1; transition: transform .15s; }
+.shops[open] summary::after { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .shops summary::after { transition: none; } }

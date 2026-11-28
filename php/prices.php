@@ -1,7 +1,8 @@
 <?php
 // Retail prices for a vintage, looked up with Gemini + Google Search and kept as history
 // in cellar_market_prices (one row per shop per day).
-//   GET  prices.php?vintage_id=N[&size_ml=750] → {checked_on, offers:[…latest day…], history:[{observed_on, low, median, currency, shops}], paid:{avg, currency, bottles}}
+//   GET  prices.php?vintage_id=N[&size_ml=750] → {currency:'DKK', checked_on, offers:[{shop, price, currency, price_home, url}], history:[{observed_on, low, median, shops}], paid:{avg, bottles}}
+// All summary figures (price_home, history, paid) are in DKK, converted with ECB rates.
 //   POST prices.php {vintage_id, size_ml?, force?} → looks up today's prices (cached per day unless force) → same shape as GET
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/gemini_lib.php';
@@ -24,30 +25,66 @@ if (!$v) fail(404, 'vintage not found');
 
 function median($xs) { sort($xs); $n = count($xs); return $n ? ($n % 2 ? $xs[intdiv($n, 2)] : ($xs[$n / 2 - 1] + $xs[$n / 2]) / 2) : null; }
 
+// Exchange rates to DKK from the ECB daily reference rates (free, no key), cached for a day in
+// uploads/fx.json. If the ECB can't be reached the last cached rates are used; with no rates at
+// all only DKK prices get a DKK value.
+const HOME_CURRENCY = 'DKK';
+function fx_rates() {
+    static $rates = null;
+    if ($rates !== null) return $rates;
+    $file = __DIR__ . '/uploads/fx.json';
+    $cache = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
+    if (is_array($cache) && !empty($cache['rates']) && time() - (int)($cache['fetched'] ?? 0) < 86400) return $rates = $cache['rates'];
+    // After a failed fetch, wait an hour before trying the ECB again (keeps the page fast).
+    if (is_array($cache) && time() - (int)($cache['failed'] ?? 0) < 3600) return $rates = $cache['rates'] ?? [];
+    $xml = @file_get_contents('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', false,
+        stream_context_create(['http' => ['timeout' => 8]]));
+    if ($xml && preg_match_all("/currency=['\"]([A-Z]{3})['\"]\s+rate=['\"]([0-9.]+)['\"]/", $xml, $m, PREG_SET_ORDER)) {
+        $r = ['EUR' => 1.0];
+        foreach ($m as $x) $r[$x[1]] = (float)$x[2];
+        if (!empty($r['DKK'])) {
+            if (!is_dir(dirname($file))) @mkdir(dirname($file), 0755, true);
+            @file_put_contents($file, json_encode(['fetched' => time(), 'rates' => $r]));
+            return $rates = $r;
+        }
+    }
+    $old = (is_array($cache) && !empty($cache['rates'])) ? $cache['rates'] : [];
+    if (!is_dir(dirname($file))) @mkdir(dirname($file), 0755, true);
+    @file_put_contents($file, json_encode(['fetched' => (int)($cache['fetched'] ?? 0), 'failed' => time(), 'rates' => $old]));
+    return $rates = $old;
+}
+function to_home($amount, $cur) {
+    if ($amount === null) return null;
+    if ($cur === HOME_CURRENCY) return round((float)$amount, 2);
+    $r = fx_rates();
+    if (empty($r[$cur]) || empty($r[HOME_CURRENCY])) return null;
+    return round((float)$amount / $r[$cur] * $r[HOME_CURRENCY], 2);
+}
+
 function report($pdo, $vid, $size, $uid, $extra = []) {
     $s = $pdo->prepare("SELECT source AS shop, price, currency, url, observed_on FROM cellar_market_prices
                         WHERE vintage_id = ? AND size_ml = ? ORDER BY observed_on DESC, price LIMIT 400");
     $s->execute([$vid, $size]);
     $rows = $s->fetchAll();
+    foreach ($rows as &$r) { $r['price'] = (float)$r['price']; $r['price_home'] = to_home($r['price'], $r['currency']); }
+    unset($r);
     $checked = $rows[0]['observed_on'] ?? null;
     $offers = array_values(array_filter($rows, fn($r) => $r['observed_on'] === $checked));
-    foreach ($offers as &$o) $o['price'] = (float)$o['price'];
-    unset($o);
-    // One history point per day and currency: lowest and median price across shops.
+    usort($offers, fn($a, $b) => ($a['price_home'] ?? INF) <=> ($b['price_home'] ?? INF));
+    // One history point per day, in DKK: lowest and median price across shops.
     $byDay = [];
-    foreach ($rows as $r) $byDay[$r['observed_on'] . '|' . $r['currency']][] = (float)$r['price'];
+    foreach ($rows as $r) if ($r['price_home'] !== null) $byDay[$r['observed_on']][] = $r['price_home'];
     $history = [];
-    foreach ($byDay as $k => $ps) {
-        [$day, $cur] = explode('|', $k);
-        $history[] = ['observed_on' => $day, 'currency' => $cur, 'low' => min($ps), 'median' => round(median($ps), 2), 'shops' => count($ps)];
-    }
-    $p = $pdo->prepare("SELECT ROUND(AVG(purchase_price), 2) AS avg, MIN(purchase_currency) AS currency, COUNT(*) AS bottles
-                        FROM cellar_bottles WHERE user_id = ? AND vintage_id = ? AND size_ml = ? AND purchase_price IS NOT NULL
-                        GROUP BY purchase_currency ORDER BY COUNT(*) DESC LIMIT 1");
+    foreach ($byDay as $day => $ps) $history[] = ['observed_on' => $day, 'low' => min($ps), 'median' => round(median($ps), 2), 'shops' => count($ps)];
+    // What you paid, per bottle, converted to DKK across all currencies you've used.
+    $p = $pdo->prepare("SELECT purchase_price, purchase_currency FROM cellar_bottles
+                        WHERE user_id = ? AND vintage_id = ? AND size_ml = ? AND purchase_price IS NOT NULL");
     $p->execute([$uid, $vid, $size]);
-    $paid = $p->fetch() ?: null;
-    if ($paid) { $paid['avg'] = (float)$paid['avg']; $paid['bottles'] = (int)$paid['bottles']; }
-    return ['checked_on' => $checked, 'offers' => $offers, 'history' => $history, 'paid' => $paid, 'size_ml' => $size] + $extra;
+    $paidHome = [];
+    foreach ($p->fetchAll() as $b) { $v = to_home($b['purchase_price'], $b['purchase_currency'] ?: HOME_CURRENCY); if ($v !== null) $paidHome[] = $v; }
+    $paid = $paidHome ? ['avg' => round(array_sum($paidHome) / count($paidHome), 2), 'bottles' => count($paidHome)] : null;
+    return ['currency' => HOME_CURRENCY, 'checked_on' => $checked, 'offers' => $offers, 'history' => $history,
+            'paid' => $paid, 'size_ml' => $size] + $extra;
 }
 
 if ($method === 'GET') out(report($pdo, $vid, $size, $uid));
