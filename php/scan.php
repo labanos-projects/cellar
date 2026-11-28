@@ -40,7 +40,7 @@ $schema = [
     'type' => 'object',
     'properties' => [
         'producer'        => ['type' => 'string', 'description' => 'Winery / château / domaine / distillery, as printed. Empty if unreadable.'],
-        'wine_name'       => ['type' => 'string', 'description' => 'Cuvée or bottling name without producer and vintage. If none, use the appellation (e.g. "Puligny-Montrachet") or for spirits the expression (e.g. "16 Year Old").'],
+        'wine_name'       => ['type' => 'string', 'description' => 'Cuvée or bottling name without producer and vintage. Many labels have none (e.g. a Bordeaux château\'s main wine): then use the appellation without AOC/DOCG (e.g. "Saint-Émilion Grand Cru", "Puligny-Montrachet"). For spirits the expression (e.g. "16 Year Old"). Never "N/A" or empty when the producer is legible.'],
         'vintage'         => ['type' => 'integer', 'description' => 'Harvest year on the label; 0 if not visible or non-vintage.'],
         'is_non_vintage'  => ['type' => 'boolean', 'description' => 'True only for explicitly non-vintage products (NV Champagne, most spirits).'],
         'kind'            => ['type' => 'string', 'enum' => ['wine', 'spirit']],
@@ -144,6 +144,13 @@ $out = [
     'confidence' => in_array($label['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $label['confidence'] : 'low',
     'notes' => $str('notes'),
 ];
+// Many labels (most Bordeaux châteaux) have no separate cuvée name. The model then sometimes
+// answers "", "N/A" or "Grand Vin" inconsistently, which left the confirm form with a blank
+// required field. Fall back to the appellation, then the region, so there is always a name.
+if (preg_match('/^(n\/?a|none|unknown|null|-+|\?+)?$/i', $out['wine_name'])) {
+    $out['wine_name'] = $out['appellation'] !== '' ? preg_replace('/\s+(AOC|AOP|DOCG|DOC|DO|DOCa|IGT|IGP)$/i', '', $out['appellation'])
+                      : ($out['region'] !== '' ? $out['region'] : '');
+}
 
 // ── 3. Match against the catalogue ──────────────────────────────────────────
 function norm($s) {
