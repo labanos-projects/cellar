@@ -1,0 +1,67 @@
+// API client. The base URL is absolute on purpose: inside a Capacitor shell the
+// page origin is capacitor://localhost, so relative URLs would not reach the server.
+// Override at build time with VITE_API_BASE (used for local testing).
+const BASE = (import.meta.env.VITE_API_BASE || 'https://labanos.dk/cellar').replace(/\/$/, '');
+const KEY = 'cellar_session';
+
+export const session = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } },
+  set(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} },
+  clear() { try { localStorage.removeItem(KEY); } catch {} },
+};
+
+export class ApiError extends Error {
+  constructor(status, message, data) { super(message); this.status = status; this.data = data; }
+}
+
+// One place to react to an expired session (main.js sets this).
+let onUnauthorized = () => {};
+export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+
+async function call(method, path, { query, body } = {}) {
+  const url = new URL(`${BASE}/${path}`);
+  for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+  // PUT/DELETE travel as POST + _method, which works on every shared host.
+  let realMethod = method;
+  if (method === 'PUT' || method === 'DELETE') { url.searchParams.set('_method', method); realMethod = 'POST'; }
+  const headers = { 'Content-Type': 'application/json' };
+  const token = session.get()?.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res;
+  try {
+    res = await fetch(url, { method: realMethod, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new ApiError(0, 'Can’t reach the server. Check your connection and try again.');
+  }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    if (res.status === 401 && path !== 'auth.php') onUnauthorized();
+    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data);
+  }
+  return data;
+}
+
+export const api = {
+  login: (email, password) => call('POST', 'auth.php', { body: { email, password } }),
+  me: () => call('GET', 'auth.php'),
+  logout: () => call('DELETE', 'auth.php'),
+
+  cellar: (q = {}) => call('GET', 'bottles.php', { query: q }),
+  bottles: (q = {}) => call('GET', 'bottles.php', { query: { view: 'list', ...q } }),
+  addBottles: (b) => call('POST', 'bottles.php', { body: b }),
+  removeBottles: (b) => call('POST', 'bottles.php', { query: { action: 'remove' }, body: b }),
+  updateBottle: (id, b) => call('PUT', 'bottles.php', { query: { id }, body: b }),
+
+  searchWines: (q) => call('GET', 'wines.php', { query: { q, limit: 20 } }),
+  wine: (id) => call('GET', 'wines.php', { query: { id } }),
+  createWine: (b) => call('POST', 'wines.php', { body: b }),
+  vintage: (id) => call('GET', 'vintages.php', { query: { id } }),
+  updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
+
+  locations: () => call('GET', 'locations.php'),
+  createLocation: (b) => call('POST', 'locations.php', { body: b }),
+  updateLocation: (id, b) => call('PUT', 'locations.php', { query: { id }, body: b }),
+  deleteLocation: (id) => call('DELETE', 'locations.php', { query: { id } }),
+};
