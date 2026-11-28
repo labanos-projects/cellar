@@ -15,8 +15,9 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
   `php/`. **Add new endpoints to that list.** The repo's `db_connect.php` only has
-  `%%PLACEHOLDERS%%`; the workflow fills them from the `DB_HOST/DB_NAME/DB_USER/DB_PASS`
-  secrets at deploy time, so nothing is managed by hand on the server and credentials are
+  `%%PLACEHOLDERS%%`; the workflow fills them from the `DB_NAME/DB_USER/DB_PASS`
+  secrets at deploy time (host is hardcoded `localhost` — PHP and MySQL share the one.com box;
+  the org `DB_HOST` secret is the SSH-side address for di's migrate.yml), so nothing is managed by hand on the server and credentials are
   never committed. All secrets (`SFTP_*`, `DB_*`) live at **organisation level** in
   labanos-projects. Live backups go to `~/cellar-backups/<timestamp>/` (chmod 700).
 

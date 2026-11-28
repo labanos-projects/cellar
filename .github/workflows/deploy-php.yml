@@ -13,7 +13,7 @@ env:
   LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
   # Files uploaded from php/. ADD NEW ENDPOINTS HERE.
   # db_connect.php is in the list but the repo copy only has placeholders — the
-  # "Render db_connect.php" step fills in the real values from the DB_* secrets
+  # "Render db_connect.php" step fills in DB_NAME/DB_USER/DB_PASS from the secrets
   # (org level) on the runner just before upload. Credentials are never committed.
   DEPLOY_FILES: >-
     db_connect.php lib.php catalog_lib.php db_migrate.php auth.php wines.php
@@ -31,7 +31,6 @@ jobs:
 
       - name: Render db_connect.php from secrets
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
           DB_NAME: ${{ secrets.DB_NAME }}
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASS: ${{ secrets.DB_PASS }}
@@ -40,11 +39,11 @@ jobs:
           import os, sys
           path = "php/db_connect.php"
           src = open(path, encoding="utf-8").read()
-          missing = [k for k in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASS") if not os.environ.get(k)]
+          missing = [k for k in ("DB_NAME", "DB_USER", "DB_PASS") if not os.environ.get(k)]
           if missing:
               print(f"::error title=Missing secrets::{', '.join(missing)} not set (org or repo level)")
               sys.exit(1)
-          for k in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASS"):
+          for k in ("DB_NAME", "DB_USER", "DB_PASS"):
               # values sit inside single-quoted PHP strings: escape \ and '
               v = os.environ[k].replace("\\", "\\\\").replace("'", "\\'")
               src = src.replace(f"%%{k}%%", v)
