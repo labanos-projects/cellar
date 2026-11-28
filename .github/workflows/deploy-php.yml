@@ -13,11 +13,11 @@ env:
   LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
   SMOKE_URL: https://labanos.dk/cellar/auth.php
   # Files uploaded from php/. ADD NEW ENDPOINTS HERE.
-  # db_connect.php only has placeholders in the repo; the "Render" step fills them
-  # from the org-level ONE_COM_DB_* secrets on the runner just before upload.
+  # db_connect.php and ai_config.php only have placeholders in the repo; the "Render"
+  # steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY) just before upload.
   DEPLOY_FILES: >-
-    db_connect.php lib.php catalog_lib.php db_migrate.php auth.php wines.php
-    vintages.php bottles.php locations.php .htaccess
+    db_connect.php ai_config.php lib.php catalog_lib.php db_migrate.php auth.php wines.php
+    vintages.php bottles.php locations.php scan.php .htaccess
 
 jobs:
   deploy:
@@ -54,6 +54,22 @@ jobs:
           open(path, "w", encoding="utf-8").write(src)
           PY
           php -l php/db_connect.php
+
+      - name: Render ai_config.php from GEMINI_API_KEY (optional)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+          path = "php/ai_config.php"
+          key = os.environ.get("GEMINI_API_KEY", "")
+          if not key:
+              print("::warning title=GEMINI_API_KEY not set::Label scanning will answer 'not set up' until the secret exists.")
+          src = open(path, encoding="utf-8").read()
+          src = src.replace("%%GEMINI_API_KEY%%", key.replace("\\", "\\\\").replace("'", "\\'"))
+          open(path, "w", encoding="utf-8").write(src)
+          PY
+          php -l php/ai_config.php
 
       - name: Ensure live dir, report differences, back up live files
         run: |
