@@ -4,9 +4,9 @@ import { money } from './wine.js';
 // Purchase price input that can take either the price per bottle or the total for
 // all bottles (a discounted case of 6). Always optional. getQty() returns the
 // current number of bottles; call update() when it changes.
-export function purchasePrice(getQty, currencySelect) {
-  let mode = 'each';
-  const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Optional',
+export function purchasePrice(getQty, currencySelect, { value = '', total = false } = {}) {
+  let mode = total ? 'total' : 'each';
+  const input = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Optional', value,
     'aria-label': 'Price', oninput: () => update() });
   const hint = h('small', { class: 'hint', 'aria-live': 'polite' });
   const choice = (k, label) => h('button', { type: 'button', class: `seg-btn${k === mode ? ' on' : ''}`, 'aria-pressed': String(k === mode),

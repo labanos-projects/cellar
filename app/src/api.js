@@ -61,6 +61,7 @@ export const api = {
   updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
 
   scan: (image) => call('POST', 'scan.php', { body: { image } }),
+  lookUp: (text) => call('POST', 'scan.php', { body: { text } }),
   prices: (vintage_id, size_ml) => call('GET', 'prices.php', { query: { vintage_id, size_ml } }),
   checkPrices: (vintage_id, size_ml, force) => call('POST', 'prices.php', { body: { vintage_id, size_ml, force: force ? 1 : 0 } }),
 

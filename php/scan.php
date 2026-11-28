@@ -1,10 +1,11 @@
 <?php
-// Read a bottle label with Gemini and match it against the catalogue.
-//   POST scan.php {image: <base64 jpeg/png/webp, no data: prefix>}
-//   → {label: {...fields...}, matches: [{wine_id, producer_name, name, score, vintage}], photo_url}
-// The photo is stored under uploads/labels/<sha1>.jpg so it can become the
-// vintage's label image. Nothing is written to the catalogue here; the app
-// does that after you confirm.
+// Identify a bottle with Gemini and match it against the catalogue. Two inputs:
+//   POST scan.php {image: <base64 jpeg/png/webp, no data: prefix>}   photo of the label
+//   POST scan.php {text: "6 Brangero Monvigliero 2019, 1200 kr for all"} typed or spoken; looked up
+//                                                                       with Google Search
+//   → {label: {...fields..., said: {qty, price, price_for, currency, vendor}}, matches: [...], photo_url}
+// A photo is stored under uploads/labels/<sha1>.jpg so it can become the vintage's label image.
+// Nothing is written to the catalogue here; the app does that after you confirm.
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/gemini_lib.php';
 $user = require_user($pdo);
@@ -14,27 +15,33 @@ if (!gemini_ready()) {
 }
 @set_time_limit(90);
 
-// ── 1. Validate and store the photo ─────────────────────────────────────────
-$b64 = preg_replace('/^data:[^,]*,/', '', (string)(body()['image'] ?? ''));
-$bin = base64_decode($b64, true);
-if (!$bin) fail(400, 'image (base64) required');
-if (strlen($bin) > 6 * 1024 * 1024) fail(413, 'Photo is too large — max 6 MB');
-$info = @getimagesizefromstring($bin);
-$types = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
-if (!$info || !isset($types[$info[2]])) fail(400, 'Photo must be a JPEG, PNG or WebP image');
-[$mime, $ext] = $types[$info[2]];
-
-$dir = __DIR__ . '/uploads/labels';
-if (!is_dir($dir)) @mkdir($dir, 0755, true);
-$name = sha1($bin) . '.' . $ext;
+$in = body();
+$text = trim(preg_replace('/\s+/u', ' ', (string)($in['text'] ?? '')));
 $photo_url = null;
-if (is_dir($dir) && (is_file("$dir/$name") || @file_put_contents("$dir/$name", $bin) !== false)) {
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-    $base  = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
-    $photo_url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . "$base/uploads/labels/$name";
+if ($text !== '') {
+    if (mb_strlen($text) > 500) fail(400, 'Keep the description under 500 characters');
+} else {
+    // ── 1. Validate and store the photo ─────────────────────────────────────────
+    $b64 = preg_replace('/^data:[^,]*,/', '', (string)($in['image'] ?? ''));
+    $bin = base64_decode($b64, true);
+    if (!$bin) fail(400, 'image (base64) required');
+    if (strlen($bin) > 6 * 1024 * 1024) fail(413, 'Photo is too large — max 6 MB');
+    $info = @getimagesizefromstring($bin);
+    $types = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
+    if (!$info || !isset($types[$info[2]])) fail(400, 'Photo must be a JPEG, PNG or WebP image');
+    [$mime, $ext] = $types[$info[2]];
+
+    $dir = __DIR__ . '/uploads/labels';
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $name = sha1($bin) . '.' . $ext;
+    if (is_dir($dir) && (is_file("$dir/$name") || @file_put_contents("$dir/$name", $bin) !== false)) {
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        $base  = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+        $photo_url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . "$base/uploads/labels/$name";
+    }
 }
 
-// ── 2. Ask Gemini to read the label ─────────────────────────────────────────
+// ── 2. Ask Gemini to identify the bottle ─────────────────────────────────────────
 const STYLES = ['red','white','rose','orange','sparkling','dessert','fortified','whisky','other'];
 $schema = [
     'type' => 'object',
@@ -68,11 +75,34 @@ $prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue
         . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
         . "ageing potential, or 0 when there is no vintage or you can't judge. Keep names in their original language and spelling.";
 
-[$label] = gemini_json([
-    ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]],
-    ['text' => $prompt],
-], $schema);
-if (!is_array($label)) fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
+if ($text === '') {
+    [$label] = gemini_json([
+        ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]],
+        ['text' => $prompt],
+    ], $schema);
+    if (!is_array($label)) fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
+} else {
+    // Typed or spoken: also pick out what was said about this purchase.
+    $schema['properties'] += [
+        'qty'       => ['type' => 'integer', 'description' => 'Number of bottles mentioned; 0 if not said'],
+        'price'     => ['type' => 'number', 'description' => 'Price paid that was mentioned; 0 if not said'],
+        'price_for' => ['type' => 'string', 'enum' => ['bottle', 'total', ''], 'description' => 'Whether the price is per bottle or for all the bottles together; empty if no price'],
+        'currency'  => ['type' => 'string', 'description' => 'ISO code of the price if said or obvious (kr/kroner = DKK, euro = EUR); empty if no price'],
+        'vendor'    => ['type' => 'string', 'description' => 'Shop or seller it was bought from, if said; else empty'],
+    ];
+    $schema['required'] = array_merge($schema['required'], ['qty', 'price', 'price_for', 'currency', 'vendor']);
+    $tprompt = "Someone is adding bottles to their private wine cellar app and described the bottle in words. "
+        . "It may be typed or spoken through dictation (so names can be misheard or split, e.g. \"mon vigliero\" for Monvigliero), "
+        . "in Danish or English. Their words: \"" . str_replace('"', "'", $text) . "\"\n\n"
+        . "Identify the exact wine or spirit they mean. Use Google Search to confirm the producer, the wine's name and its details "
+        . "(country, region, appellation, classification, grapes, typical ABV). Correct obvious misspellings to the real names. "
+        . "Only use a vintage that was said; never guess one (0 if none). If you cannot identify a real product, fill what was said and set confidence to low. "
+        . "Also pick out how many bottles, the price paid (and whether it is per bottle or for all of them), the currency and the shop, if mentioned. "
+        . "For drink_from/drink_until give a sensible drinking window for this wine and vintage, or 0 when there is no vintage or you can't judge. "
+        . "Use an empty string for unknown text and 0 for unknown numbers. Answer only with JSON matching the schema.";
+    [$label] = gemini_json([['text' => $tprompt]], $schema, [['google_search' => new stdClass()]]);
+    if (!is_array($label)) fail(502, 'Couldn’t work out which wine that is — try adding the producer or the region.');
+}
 
 // Normalise so the app can rely on types.
 $str = fn($k) => trim((string)($label[$k] ?? ''));
@@ -92,6 +122,17 @@ $out = [
     'confidence' => in_array($label['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $label['confidence'] : 'low',
     'notes' => $str('notes'),
 ];
+if ($text !== '') {
+    $cur = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $str('currency')), 0, 3));
+    $out['said'] = [
+        'qty' => max(0, min(120, $int('qty'))),
+        'price' => (float)($label['price'] ?? 0) > 0 ? round((float)$label['price'], 2) : null,
+        'price_for' => in_array($label['price_for'] ?? '', ['bottle', 'total'], true) ? $label['price_for'] : 'bottle',
+        'currency' => strlen($cur) === 3 ? $cur : '',
+        'vendor' => $str('vendor'),
+    ];
+    $out['query'] = $text;
+}
 // Many labels (most Bordeaux châteaux) have no separate cuvée name. The model then sometimes
 // answers "", "N/A" or "Grand Vin" inconsistently, which left the confirm form with a blank
 // required field. Fall back to the appellation, then the region, so there is always a name.

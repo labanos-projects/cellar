@@ -2,6 +2,9 @@ import { h, mount, toast, go, debounce } from '../dom.js';
 import { api } from '../api.js';
 import { STYLES, SIZES, capsule, vintageLabel, origin, styleLabel } from '../wine.js';
 import { purchasePrice } from '../price.js';
+import { lookUp } from './scan.js';
+import { dictation, voiceLang, setVoiceLang, LANGS } from '../voice.js';
+import '../search.css';
 
 // Add bottles in two steps: find (or create) the wine, then say what you bought.
 export async function addView(root, vintageId) {
@@ -21,32 +24,75 @@ function header(title, back) {
 
 function findStep(root, initial = '') {
   const results = h('div', { class: 'list' });
-  const newBtn = h('button', { class: 'btn btn-wide', onclick: () => newWineStep(root, input.value) }, 'Add a new wine');
+  const status = h('p', { class: 'hint voice-status', role: 'status', 'aria-live': 'polite' });
 
-  const search = async (q) => {
-    if (q.trim().length < 2) { mount(results, h('p', { class: 'hint' }, 'Type at least two letters of the producer or wine.')); return; }
+  const online = (q) => h('button', { class: 'lookup-row', type: 'button', onclick: () => lookUp(q) },
+    h('span', { class: 'lookup-icon', 'aria-hidden': 'true' }, '⌕'),
+    h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, `Look up “${q}”`),
+      h('small', {}, 'Finds the wine online and fills in the details')));
+
+  const search = async (raw) => {
+    const q = raw.trim();
+    if (q.length < 2) { mount(results); return; }
     try {
-      const found = await api.searchWines(q.trim());
-      mount(results, found.length
-        ? found.map((w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
-            capsule(w.style),
-            h('div', { class: 'wine-main' },
-              h('span', { class: 'producer' }, w.producer_name),
-              h('span', { class: 'wine-name' }, w.name),
-              h('span', { class: 'meta' }, origin(w) || styleLabel(w.style)))))
-        : h('p', { class: 'empty-inline' }, `Nothing called “${q.trim()}” yet. Add it as a new wine.`));
+      const found = await api.searchWines(q);
+      if (input.value.trim() !== q) return; // a newer search is on its way
+      mount(results,
+        found.length ? h('p', { class: 'list-group' }, 'In your list') : null,
+        found.map((w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
+          capsule(w.style),
+          h('div', { class: 'wine-main' },
+            h('span', { class: 'producer' }, w.producer_name),
+            h('span', { class: 'wine-name' }, w.name),
+            h('span', { class: 'meta' }, origin(w) || styleLabel(w.style))))),
+        q.length >= 3 ? online(q) : null);
     } catch (e) { mount(results, h('p', { class: 'form-error' }, e.message)); }
   };
 
-  const input = h('input', { type: 'search', class: 'search', placeholder: 'Producer or wine name', value: initial,
-    'aria-label': 'Find a wine', autofocus: true, oninput: debounce((e) => search(e.target.value), 250) });
+  const input = h('input', { type: 'search', class: 'search', placeholder: 'Search or say it: “6 × Barolo 2019…”', value: initial,
+    'aria-label': 'Search or describe a wine', enterkeyhint: 'search', autocomplete: 'off',
+    oninput: debounce((e) => search(e.target.value), 250),
+    onkeydown: (e) => { if (e.key === 'Enter' && input.value.trim().length >= 3) { e.preventDefault(); lookUp(input.value.trim()); } } });
+
+  // Voice: speak producer, wine, vintage and (optionally) how many and what you paid.
+  const mic = h('button', { type: 'button', class: 'mic', 'aria-label': 'Speak instead of typing' }, micIcon());
+  const lang = h('button', { type: 'button', class: 'mic-lang', 'aria-label': 'Voice language' },
+    LANGS.find(([l]) => l === voiceLang())?.[1] || 'DA');
+  const voice = dictation({
+    onText: (t) => { input.value = t; },
+    onFinal: (t) => { status.textContent = ''; lookUp(t); },
+    onState: (st, msg) => {
+      mic.classList.toggle('on', st === 'listening');
+      mic.setAttribute('aria-pressed', String(st === 'listening'));
+      status.textContent = st === 'listening' ? 'Listening… say the producer, wine and year — and how many and the price if you like.'
+        : st === 'error' ? msg : '';
+    },
+  });
+  mic.addEventListener('click', () => voice.toggle());
+  lang.addEventListener('click', () => {
+    const i = LANGS.findIndex(([l]) => l === voiceLang());
+    const [l, label] = LANGS[(i + 1) % LANGS.length];
+    setVoiceLang(l); lang.textContent = label;
+  });
 
   mount(root, header('Add bottles'),
     h('a', { class: 'btn btn-primary btn-wide btn-shoot scan-cta', href: '#/scan' }, 'Scan a label'),
-    h('p', { class: 'or' }, 'or find it by name'),
-    h('div', { class: 'filters' }, input), results, h('div', { class: 'block' }, newBtn));
+    h('p', { class: 'or' }, voice ? 'or search, or speak' : 'or search'),
+    h('div', { class: 'search-bar' }, input, voice ? lang : null, voice ? mic : null),
+    status,
+    results,
+    h('div', { class: 'block manual' },
+      h('button', { class: 'link', type: 'button', onclick: () => newWineStep(root, input.value) }, 'Enter everything by hand')));
   search(initial);
-  if (initial) input.focus();
+}
+
+function micIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3');
+  svg.append(p);
+  return svg;
 }
 
 function newWineStep(root, guess = '') {
