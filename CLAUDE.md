@@ -56,7 +56,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php`
+`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `voice.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -68,11 +68,15 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Key: org-level secret **`GEMINI_API_KEY`**, rendered into `php/ai_config.php` at deploy
   (model name is set there too). Missing key → scan.php answers 503 "not set up"; nothing else breaks.
 - Local testing: `/tmp/e2e/mock_gemini.py`-style mock + `GEMINI_API_BASE` pointed at it.
-- **Search & voice** (Add screen): local catalogue search as you type, plus "Look up “…”" which sends the
+- **Search** (Add screen): local catalogue search as you type, plus "Look up “…”" (or Enter) which sends the
   text to `scan.php {text}` → Gemini + `google_search` identifies the wine and also picks out qty, price
   (per bottle / for all), currency and shop → same confirm screen as a photo (`lookUp()` in scan.js).
-  Voice uses the browser's SpeechRecognition (`src/voice.js`, DA/EN toggle, default da-DK); the final
-  transcript goes straight to the lookup. No recognition API → mic hidden (keyboard dictation still works).
+- **Voice assistant**: mic in the middle of the tab bar → `src/assistant.js` (bottom sheet; listens with the
+  browser's SpeechRecognition via `src/voice.js`, DA/EN toggle, default da-DK; a text box works too) →
+  `voice.php {text}` → Gemini (no search) gets a compact list of the user's cellar (vintage ids, counts,
+  places, windows) + places and returns actions: add / remove (drank, gifted, sold, lost + note) / move /
+  find / unknown. Server checks every id against the user's cellar. One **review card per action**; nothing
+  changes until a card is confirmed. Add hands off to `lookUp()`; find is read-only.
 - Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
 
 ## Prices

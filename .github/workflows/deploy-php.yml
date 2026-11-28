@@ -17,7 +17,7 @@ env:
   # steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY) just before upload.
   DEPLOY_FILES: >-
     db_connect.php ai_config.php lib.php catalog_lib.php gemini_lib.php db_migrate.php auth.php wines.php
-    vintages.php bottles.php locations.php scan.php prices.php .htaccess
+    vintages.php bottles.php locations.php scan.php prices.php voice.php .htaccess
 
 jobs:
   deploy:

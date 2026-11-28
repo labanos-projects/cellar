@@ -9,6 +9,7 @@ import { addView } from './views/add.js';
 import { historyView } from './views/history.js';
 import { placesView } from './views/places.js';
 import { scanView } from './views/scan.js';
+import { openAssistant, micIcon } from './assistant.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
@@ -48,10 +49,15 @@ function render() {
     if (m) { view = v; params = m.slice(1); tab = t; break; }
   }
   const main = h('main', { class: 'screen', id: 'screen' });
-  const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' },
-    TABS.map(([key, href, label, d]) =>
-      h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false },
-        icon(d), h('span', {}, label))));
+  const tabLink = ([key, href, label, d]) =>
+    h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false },
+      icon(d), h('span', {}, label));
+  // The mic in the middle opens the voice assistant from any screen.
+  const nav = h('nav', { class: 'tabs with-mic', 'aria-label': 'Main' },
+    TABS.slice(0, 2).map(tabLink),
+    h('div', { class: 'tab-mic' }, h('button', { type: 'button', 'aria-label': 'Voice: add, drink, move or find',
+      onclick: () => openAssistant({ onChange: render }) }, micIcon())),
+    TABS.slice(2).map(tabLink));
   mount(app, main, nav);
   window.scrollTo(0, 0);
   Promise.resolve(view(main, ...params)).catch((e) => {

@@ -1,0 +1,30 @@
+/* ── Voice assistant ────────────────────────────────────── */
+.tabs.with-mic { grid-template-columns: repeat(2, 1fr) 76px repeat(2, 1fr); }
+.tab-mic { display: grid; place-items: center; }
+.tab-mic button { width: 58px; height: 58px; margin-top: -22px; border-radius: 50%; border: 4px solid var(--stone);
+  background: var(--garnet); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px rgba(30, 35, 38, .18); }
+.tab-mic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.tab-mic button:active { background: var(--garnet-ink); }
+.assistant { max-height: 92dvh; }
+.assistant-inner { display: grid; gap: 12px; padding: 20px 20px calc(20px + var(--safe-bottom)); }
+.assistant-body { display: grid; gap: 12px; }
+.listen { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 0; }
+.mic { flex: none; border-radius: 50%; border: 1px solid var(--rule); background: var(--paper); color: var(--garnet); display: grid; place-items: center; cursor: pointer; }
+.mic svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.mic-big { width: 76px; height: 76px; }
+.mic-big svg { width: 32px; height: 32px; }
+.mic.on { background: var(--garnet); border-color: var(--garnet); color: #fff; animation: listen 1.4s ease-in-out infinite; }
+@keyframes listen { 50% { box-shadow: 0 0 0 10px rgba(122, 31, 43, .15); } }
+.mic-lang { flex: none; border: 0; background: none; color: var(--slate); font: 600 .8rem var(--sans); padding: 8px 4px; cursor: pointer; }
+.said { font: italic 1.15rem/1.4 var(--serif); margin: 0; text-align: center; }
+.said:empty { display: none; }
+.reply { margin: 0; font-weight: 600; }
+.examples { margin: 0; padding: 0 0 0 18px; color: var(--slate); font-size: .9rem; display: grid; gap: 4px; }
+.card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
+.card p { margin: 0; }
+.card-kind { font: 600 .8rem var(--sans); color: var(--slate); }
+.card-what { font: 600 1.05rem/1.35 var(--serif); }
+.card-done { font-weight: 600; color: var(--moss); }
+.card .wine-row { padding: 10px 0; }
+.card-find .list { max-height: 50dvh; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
