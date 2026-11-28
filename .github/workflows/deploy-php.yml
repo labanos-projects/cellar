@@ -5,19 +5,18 @@ on:
     branches: [main]
     paths:
       - 'php/**'
-      - 'deploy/**'
       - '.github/workflows/deploy-php.yml'
   workflow_dispatch:
 
 env:
   # labanos.dk is served from webroots/www on one.com (= https://labanos.dk/cellar).
   LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
-  # Files uploaded from php/ as-is. ADD NEW ENDPOINTS HERE.
-  # db_connect.php is NOT in this list: it is built on the server by
-  # deploy/render_db_connect.sh, which copies DB_NAME/DB_USER/DB_PASS from di's live
-  # db_connect.php. No DB credentials in the repo or in GitHub secrets.
+  SMOKE_URL: https://labanos.dk/cellar/auth.php
+  # Files uploaded from php/. ADD NEW ENDPOINTS HERE.
+  # db_connect.php only has placeholders in the repo; the "Render" step fills them
+  # from the org-level ONE_COM_DB_* secrets on the runner just before upload.
   DEPLOY_FILES: >-
-    lib.php catalog_lib.php db_migrate.php auth.php wines.php
+    db_connect.php lib.php catalog_lib.php db_migrate.php auth.php wines.php
     vintages.php bottles.php locations.php .htaccess
 
 jobs:
@@ -30,14 +29,41 @@ jobs:
       - name: Install sshpass
         run: sudo apt-get install -y sshpass
 
+      - name: Render db_connect.php from ONE_COM_DB_* secrets
+        env:
+          ONE_COM_DB_HOST: ${{ secrets.ONE_COM_DB_HOST }}
+          ONE_COM_DB_NAME: ${{ secrets.ONE_COM_DB_NAME }}
+          ONE_COM_DB_USER: ${{ secrets.ONE_COM_DB_USER }}
+          ONE_COM_DB_PASS: ${{ secrets.ONE_COM_DB_PASS }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          keys = ("HOST", "NAME", "USER", "PASS")
+          missing = [f"ONE_COM_DB_{k}" for k in keys if not os.environ.get(f"ONE_COM_DB_{k}")]
+          if missing:
+              print(f"::error title=Missing secrets::{', '.join(missing)} not set")
+              sys.exit(1)
+          path = "php/db_connect.php"
+          src = open(path, encoding="utf-8").read()
+          for k in keys:
+              # values sit inside single-quoted PHP strings: escape \ and '
+              v = os.environ[f"ONE_COM_DB_{k}"].replace("\\", "\\\\").replace("'", "\\'")
+              src = src.replace(f"%%DB_{k}%%", v)
+          if "%%" in src:
+              print("::error::placeholders left in db_connect.php"); sys.exit(1)
+          open(path, "w", encoding="utf-8").write(src)
+          PY
+          php -l php/db_connect.php
+
       - name: Ensure live dir, report differences, back up live files
         run: |
           STAMP=$(date -u +%Y%m%d-%H%M%S)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
           sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
             -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
             "set -e; mkdir -p '$LIVE_DIR' ~/cellar-backups/$STAMP; chmod 700 ~/cellar-backups/$STAMP; cd '$LIVE_DIR';
-             for f in db_connect.php $DEPLOY_FILES; do [ -e \"\$f\" ] && cp -p \"\$f\" ~/cellar-backups/$STAMP/ || true; done;
+             for f in $DEPLOY_FILES; do [ -e \"\$f\" ] && cp -p \"\$f\" ~/cellar-backups/$STAMP/ || true; done;
              sha256sum *.php .htaccess 2>/dev/null || true" > live.sha 2> live.err || { cat live.err; exit 1; }
           DIFF=""; NEW=""
           for f in php/*.php php/.htaccess; do
@@ -53,9 +79,6 @@ jobs:
       - name: Deploy via SFTP
         run: |
           {
-            # template + render script go to the SSH home (not served)
-            echo "put php/db_connect.php cellar-db_connect.tpl"
-            echo "put deploy/render_db_connect.sh cellar-render_db_connect.sh"
             echo "cd $LIVE_DIR"
             for f in $DEPLOY_FILES; do echo "put php/$f $f"; done
           } > batch.txt
@@ -64,9 +87,22 @@ jobs:
             -P ${{ secrets.SFTP_PORT }} \
             "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
 
-      - name: Build db_connect.php on the server from di's live config
+      - name: Smoke test (roll back db_connect.php on failure)
         run: |
+          # Unauthenticated GET must give 401 = PHP runs, DB connects, migrations ran.
+          for i in 1 2 3; do
+            CODE=$(curl -s -o body.txt -w '%{http_code}' "$SMOKE_URL" || echo 000)
+            [ "$CODE" = "401" ] && break
+            sleep 5
+          done
+          if [ "$CODE" = "401" ]; then
+            echo "::notice title=Smoke test::$SMOKE_URL → 401 as expected"
+            exit 0
+          fi
+          echo "::error title=Smoke test failed::$SMOKE_URL → HTTP $CODE: $(head -c 200 body.txt)"
           sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
             -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
-            "LIVE_DIR='$LIVE_DIR' sh ~/cellar-render_db_connect.sh"
+            "[ -e ~/cellar-backups/$STAMP/db_connect.php ] && cp -p ~/cellar-backups/$STAMP/db_connect.php '$LIVE_DIR/db_connect.php' && echo restored || echo 'no backup to restore'"
+          echo "::warning title=Rolled back::db_connect.php restored from ~/cellar-backups/$STAMP (other files stay deployed)"
+          exit 1

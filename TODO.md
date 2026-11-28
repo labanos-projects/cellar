@@ -6,9 +6,10 @@
 - [x] PHP deploy workflow to labanos.dk/cellar
 
 ## Next — get it live
-- [x] Deploy builds `db_connect.php` on the server from di's live config (no manual steps, no DB secrets)
-- [ ] First deploy + smoke test (`GET auth.php` should return 401)
-- [ ] Org `DB_*` secrets don't match the live app credentials (1045) — check what di's migrate.yml actually uses them for
+- [x] Deploy renders `db_connect.php` from org-level `ONE_COM_DB_*` secrets, with smoke test + rollback
+- [x] First deploy live — all `cellar_` tables created
+- [ ] Delete the retired `deploy/` folder (GitHub connector can't delete files)
+- [ ] Consider moving `di` to the `ONE_COM_DB_*` secrets too (its `db_connect.php` is still hand-managed)
 
 ## Next — frontend v1 (vanilla JS, GitHub Pages)
 - [ ] Login
