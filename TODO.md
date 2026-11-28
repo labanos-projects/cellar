@@ -25,9 +25,16 @@
 ## Label scanning (Gemini)
 - [x] Scan mode: camera → Gemini reads label → match catalogue → confirm qty/place/price → scan next
 - [x] Label photo stored and shown on the wine page; estimated drinking window offered
-- [ ] Add org secret `GEMINI_API_KEY` (Peter)
+- [x] Add org secret `GEMINI_API_KEY` (Peter)
 - [ ] Tune prompt/model after the first ~20 real bottles (try `gemini-3.5-flash-lite` if cost matters)
 - [ ] Back-label scan (grapes, ABV) / several bottles in one photo
+
+## Prices & watchlist
+- [x] Purchase price per bottle or "for all" (case) on scan + add
+- [x] Retail price lookup with Gemini + Google Search → `cellar_market_prices`, shown on the wine page
+- [ ] Watchlist: track wines (owned or not), target price, "watch" from scan
+- [ ] Weekly scheduled refresh of watched wines (GitHub Actions cron → PHP endpoint) + alert when at/below target
+- [ ] Price chart over time on the wine page
 
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)

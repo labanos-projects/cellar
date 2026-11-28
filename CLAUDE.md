@@ -56,7 +56,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php`
+`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -68,6 +68,17 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Key: org-level secret **`GEMINI_API_KEY`**, rendered into `php/ai_config.php` at deploy
   (model name is set there too). Missing key → scan.php answers 503 "not set up"; nothing else breaks.
 - Local testing: `/tmp/e2e/mock_gemini.py`-style mock + `GEMINI_API_BASE` pointed at it.
+- Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
+
+## Prices
+- Purchase price is optional and stored **per bottle**; the forms let you type the total for all
+  bottles ("For all") and divide it (`app/src/price.js`).
+- Retail prices: `prices.php` asks Gemini with the **`google_search` tool** for current shop offers
+  (Danish first, then EU), keeps only offers on sites the search actually visited (grounding
+  metadata), and stores one row per shop per day in `cellar_market_prices` (cached per day; "Check
+  again" forces a refresh and only replaces today's rows if something was found).
+- Vintage page "Price" block: you paid vs. typical shop price, offers with links, earlier checks.
+- Next: watchlist (`cellar_watchlist`, wines you don't own too) + weekly scheduled refresh and alerts.
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
