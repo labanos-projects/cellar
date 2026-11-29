@@ -44,6 +44,9 @@ User data (owned by `users.id`, always filtered by the session user):
   purchase price/currency/date/vendor, `status` (in_cellar, consumed, gifted, sold, lost).
   Taking a bottle out sets status + `removed_at` — rows are kept as history.
 - `cellar_tastings` — personal notes/ratings (100-pt), optionally tied to a bottle. No endpoint yet.
+- `cellar_watchlist` — wines followed in shops, owned or not: `vintage_id` NULL = any vintage, optional
+  `target_price` (DKK/bottle) + note, and what the last check noticed (`flags`, `last_offer_count`,
+  `latest_vintage_seen`).
 
 Auth:
 - Logins use the **shared `users` table** (same credentials as investtracker), but sessions
@@ -56,7 +59,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `voice.php` · `label_image.php` · `photo.php`
+`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -103,10 +106,22 @@ changes as guarded `ALTER`s in try/catch, like di).
   metadata), and stores one row per shop per day in `cellar_market_prices` (cached per day; "Check
   again" forces a refresh and only replaces today's rows if something was found).
 - Everything is shown in **DKK**: foreign offers and purchase prices are converted with ECB daily
-  reference rates (`fx_rates()` in prices.php, cached a day in `uploads/fx.json`, 1-hour back-off if
+  reference rates (`fx_rates()` in price_lib.php, cached a day in `uploads/fx.json`, 1-hour back-off if
   the ECB is unreachable). No per-user currency yet.
 - Vintage page "Price" block: you paid vs. typical shop price, shop list collapsed by default, earlier checks.
-- Next: watchlist (`cellar_watchlist`, wines you don't own too) + weekly scheduled refresh and alerts.
+- Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
+
+## Navigation & watchlist
+- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk, Places and log out).
+- Watch from the wine page (☆ Watch, this vintage or any vintage), from the scan/look-up confirm screen
+  ("Watch instead"), or from the Watchlist's + (look-up in watch mode: `lookUp(text, { watch: true })`).
+- **Manual refresh only** for now: "Check prices" runs `watchlist.php?action=check` one entry at a time
+  (once a day per entry unless `force`). Any-vintage entries search all vintages and file offers under
+  the right vintage (created in the catalogue if new).
+- Flags: 🎯 at/under target (worked out live) · 📉 ≥10% under the usual price (median of earlier daily
+  lows; fixed `DROP_SHARE`) · 🛒 back in shops / a shop not seen before · 🆕 newer vintage than seen before
+  (any-vintage entries; first check sets the baseline). Removing is manual (Stop watching).
+- Next: weekly scheduled check + email/push.
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
