@@ -33,7 +33,8 @@ function gemini_call($payload) {
 // Ask for JSON matching $schema. Tries the current responseFormat config first and falls back
 // to responseMimeType + responseJsonSchema, then (with tools, if structured output is refused)
 // to plain text with JSON parsed out of it. Returns [decoded array, full response]; fail()s on error.
-function gemini_json($parts, $schema, $tools = null) {
+// $soft: on an API error return [null, $res] instead of failing the request (for best-effort lookups).
+function gemini_json($parts, $schema, $tools = null, $soft = false) {
     $base = ['thinkingConfig' => ['thinkingLevel' => 'LOW']];
     $configs = [
         $base + ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
@@ -52,6 +53,7 @@ function gemini_json($parts, $schema, $tools = null) {
     }
     if ($code !== 200 || !$res) {
         error_log("gemini: HTTP $code $err " . substr($msg, 0, 300));
+        if ($soft) return [null, $res ?: []];
         fail(502, $code === 429 ? 'Gemini rate limit or quota reached — try again in a minute.'
                : ($code === 400 || $code === 403 ? 'Gemini rejected the request: ' . substr($msg, 0, 160)
                : 'Couldn’t reach Gemini — try again.'));

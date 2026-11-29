@@ -86,6 +86,9 @@ changes as guarded `ALTER`s in try/catch, like di).
   `google_search` for the producer's product page and shop pages (+ shop URLs already in
   `cellar_market_prices`), fetches them safely (public hosts only, manual redirects, byte/time caps),
   reads schema.org Product image / og:image, probes sizes and prefers tall bottle shots from the producer.
+  If that finds nothing it tries the pages the search actually visited (grounding redirect links — the
+  model's own URLs are sometimes slightly wrong), then a second, shop-worded search. Gemini errors are soft
+  (`gemini_json(..., $soft = true)`) and give `{image_url: null}`; the app offers "Try again".
   **Linked, never copied**: the app loads it from the source with `referrerpolicy=no-referrer`, shows the
   source host as a credit, hides it quietly if it breaks, and your own photo replaces it. Offered in the
   confirm screen of search/voice adds and via "Find a picture online" on the wine page. Before an App Store

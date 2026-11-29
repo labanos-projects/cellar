@@ -155,19 +155,24 @@ export async function scanView(root) {
     const useFound = h('input', { type: 'checkbox', checked: true });
     const foundBox = previewUrl ? null : h('div', { class: 'found-pic' },
       h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking for a picture of the label…'));
-    if (foundBox) {
+    const lookForPicture = () => {
+      found = null;
+      mount(foundBox, h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking for a picture of the label…'));
+      const none = (msg) => { found = null; mount(foundBox, h('p', { class: 'searching' }, msg, ' ',
+        h('button', { class: 'link', type: 'button', onclick: lookForPicture }, 'Try again'))); };
       api.findLabel({ producer: label.producer, wine: label.wine_name, vintage: label.vintage, appellation: label.appellation,
         region: label.region, country: label.country })
         .then((r) => {
-          if (!r.image_url || !/^https?:/i.test(r.image_url)) { foundBox.hidden = true; return; }
+          if (!r.image_url || !/^https?:/i.test(r.image_url)) { none('No picture found online.'); return; }
           found = r;
           mount(foundBox,
-            linkedImg(r.image_url, 'found-img', () => { found = null; foundBox.hidden = true; }),
+            linkedImg(r.image_url, 'found-img', () => none('The picture didn’t load.')),
             h('label', { class: 'check found-use' }, useFound,
               h('span', {}, 'Use this picture until I take my own', h('small', {}, `From ${r.credit_host} — linked, not copied`))));
         })
-        .catch(() => { foundBox.hidden = true; });
-    }
+        .catch(() => none('Couldn’t look for a picture.'));
+    };
+    if (foundBox) lookForPicture();
 
     const useWin = h('input', { type: 'checkbox', checked: true });
     const winBox = label.drink_from || label.drink_until
