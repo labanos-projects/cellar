@@ -32,6 +32,8 @@
 - [ ] Voice: take magnums/halves into account when taking out (removal assumes 75 cl)
 - [x] Voice records audio and Gemini listens with the cellar as context (no browser speech-to-text)
 - [ ] Capacitor: add NSMicrophoneUsageDescription / RECORD_AUDIO permission for the mic
+- [x] Label pictures for searched wines: linked from producer/shop pages, own photo replaces it
+- [ ] Before App Store: don't show linked pictures to other users (own photos / media kits only)
 - [ ] Back-label scan (grapes, ABV) / several bottles in one photo
 
 ## Prices & watchlist

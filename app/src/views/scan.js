@@ -150,6 +150,25 @@ export async function scanView(root) {
     const vendor = h('input', { placeholder: 'Optional', autocomplete: 'off', value: said?.vendor || '' });
     if (said?.qty) setQty(said.qty);
 
+    // Searched or spoken (no photo): look for a picture of the bottle online while you check the rest.
+    let found = null;
+    const useFound = h('input', { type: 'checkbox', checked: true });
+    const foundBox = previewUrl ? null : h('div', { class: 'found-pic' },
+      h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking for a picture of the label…'));
+    if (foundBox) {
+      api.findLabel({ producer: label.producer, wine: label.wine_name, vintage: label.vintage, appellation: label.appellation,
+        region: label.region, country: label.country })
+        .then((r) => {
+          if (!r.image_url || !/^https?:/i.test(r.image_url)) { foundBox.hidden = true; return; }
+          found = r;
+          mount(foundBox,
+            linkedImg(r.image_url, 'found-img', () => { found = null; foundBox.hidden = true; }),
+            h('label', { class: 'check found-use' }, useFound,
+              h('span', {}, 'Use this picture until I take my own', h('small', {}, `From ${r.credit_host} — linked, not copied`))));
+        })
+        .catch(() => { foundBox.hidden = true; });
+    }
+
     const useWin = h('input', { type: 'checkbox', checked: true });
     const winBox = label.drink_from || label.drink_until
       ? h('label', { class: 'check window-suggest' }, useWin,
@@ -192,6 +211,9 @@ export async function scanView(root) {
           patch.window_source = 'Estimate from label scan';
         }
         if (photo_url && !v.label_image_url) patch.label_image_url = photo_url;
+        else if (!photo_url && found && useFound.checked && !v.label_image_url) {
+          patch.label_image_url = found.image_url; patch.label_image_credit = found.credit_url;
+        }
         if (label.alcohol_pct && !v.alcohol_pct) patch.alcohol_pct = label.alcohol_pct;
         if (Object.keys(patch).length) await api.updateVintage(res.vintage_id, patch);
         sessionCount += qty;
@@ -219,6 +241,7 @@ export async function scanView(root) {
       h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
       h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
       field('Bought from', vendor),
+      foundBox,
       winBox,
       err, btn,
       previewUrl
@@ -244,6 +267,11 @@ export async function scanView(root) {
 
   mount(root, header(), body, camera, library);
   if (byText) readText(byText); else idle();
+}
+
+// A picture on someone else's site: loaded from there, no referrer sent, quietly hidden if it breaks.
+export function linkedImg(src, cls, onFail) {
+  return h('img', { class: cls, src, alt: 'Label', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: onFail });
 }
 
 function cameraIcon() {
