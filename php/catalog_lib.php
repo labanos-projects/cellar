@@ -4,7 +4,7 @@
 const WINE_FIELDS = ['name','kind','style','country','region','subregion','appellation',
                      'classification','lwin7','external_ids','notes'];
 const VINTAGE_FIELDS = ['alcohol_pct','drink_from','drink_until','peak_from','peak_until',
-                        'window_source','lwin11','label_image_url','notes'];
+                        'window_source','lwin11','label_image_url','label_image_credit','notes'];
 
 // Find a producer by id, or find-or-create by {name, country, region}.
 function resolve_producer($pdo, $data) {

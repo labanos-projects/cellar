@@ -172,4 +172,20 @@ function run_migrations($pdo) {
         CONSTRAINT fk_tasting_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id),
         CONSTRAINT fk_tasting_bottle  FOREIGN KEY (bottle_id)  REFERENCES cellar_bottles(id)  ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // ── Later changes (guarded, idempotent) ───────────────────────────────
+    // Where a linked label picture came from (shop or producer page). NULL = your own photo.
+    add_column_if_missing($pdo, 'cellar_vintages', 'label_image_credit', 'VARCHAR(500) NULL AFTER label_image_url');
 }
+
+// ALTER only when the column isn't there yet; never take the app down if it fails.
+function add_column_if_missing($pdo, $table, $column, $definition) {
+    try {
+        $q = $pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?");
+        $q->execute([$table, $column]);
+        if ((int)$q->fetchColumn() === 0) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    } catch (Throwable $e) {
+        error_log("migration $table.$column: " . $e->getMessage());
+    }
+}
+
