@@ -1,7 +1,8 @@
 <?php
 // Voice (or typed) commands → actions the app shows for review before doing anything.
+//   POST voice.php {audio: <base64>, mime: 'audio/wav'}   a recording — Gemini listens to it directly
 //   POST voice.php {text: "drak en Brangero 2019 i aftes med Anders"}
-//   → {reply, actions: [
+//   → {text: what was heard, reply, actions: [
 //        {type:'add',    text, qty, ...}                               → app hands `text` to the online lookup
 //        {type:'remove', candidates:[{vintage_id,…,in_cellar}], qty, status, note}
 //        {type:'move',   candidates:[…], qty, to_location_id, to_location}
@@ -16,9 +17,20 @@ $user = require_user($pdo);
 $uid = (int)$user['id'];
 if (method() !== 'POST') fail(405, 'Method not allowed');
 if (!gemini_ready()) fail(503, 'Voice commands aren’t set up yet (missing GEMINI_API_KEY).');
-$text = trim(preg_replace('/\s+/u', ' ', (string)(body()['text'] ?? '')));
-if ($text === '') fail(400, 'text required');
-if (mb_strlen($text) > 600) fail(400, 'That was a bit long — try one or two things at a time.');
+$in = body();
+$text = trim(preg_replace('/\s+/u', ' ', (string)($in['text'] ?? '')));
+$audio = null;
+if ($text === '') {
+    // Recorded speech. The app sends 16 kHz mono WAV; webm/m4a as a fallback when the phone can't convert.
+    $mime = strtolower(trim((string)($in['mime'] ?? '')));
+    if (!in_array($mime, ['audio/wav', 'audio/webm', 'audio/ogg', 'audio/m4a', 'audio/aac', 'audio/mp3', 'audio/mpeg'], true)) fail(400, 'text or audio required');
+    $bin = base64_decode((string)($in['audio'] ?? ''), true);
+    if (!$bin || strlen($bin) < 1000) fail(400, 'That recording was empty — try again.');
+    if (strlen($bin) > 8 * 1024 * 1024) fail(413, 'That recording was too long — try one or two things at a time.');
+    $audio = ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]];
+} elseif (mb_strlen($text) > 600) {
+    fail(400, 'That was a bit long — try one or two things at a time.');
+}
 @set_time_limit(60);
 
 // ── The user's cellar, one line per vintage ──────────────────────────────────
@@ -48,10 +60,19 @@ foreach ($cellar as $id => $r) {
 }
 $placeLines = array_map(fn($p) => "p{$p['id']}: {$p['name']}", $places);
 
-$prompt = "You are the voice assistant of a private wine cellar app. The user spoke (via phone dictation, so words "
-    . "can be misheard, e.g. \"mon vigliero\" for Monvigliero) or typed, in Danish or English. Today is " . date('Y-m-d') . ".\n"
-    . "Their words: \"" . str_replace('"', "'", $text) . "\"\n\n"
-    . "Turn this into one or more actions, in the order said:\n"
+$intro = $audio
+    ? "You are the voice assistant of a private wine cellar app. The attached recording is the user talking to the app, "
+      . "in Danish or English, often with Italian, French, Spanish or German wine, producer and place names pronounced with "
+      . "a Danish or English accent. Today is " . date('Y-m-d') . ".\n"
+      . "First write heard: a clean transcript of what they said, in their language, with every wine, producer, region and "
+      . "place name spelled correctly. Names they most likely mean are in the cellar and places lists below — prefer those "
+      . "spellings when the sound is close (e.g. \"bran-gero mon-vil-yero\" → Brangero Monvigliero); otherwise use the real "
+      . "name of the wine. Leave out ums, false starts and corrections they made themselves.\n\n"
+    : "You are the voice assistant of a private wine cellar app. The user typed (or used their keyboard's dictation, so "
+      . "names can be misspelled), in Danish or English. Today is " . date('Y-m-d') . ".\n"
+      . "Their words: \"" . str_replace('"', "'", $text) . "\"\nSet heard to their words with names spelled correctly.\n\n";
+$prompt = $intro
+    . "Turn what they said into one or more actions, in the order said:\n"
     . "- add: they bought / got bottles to put in the cellar. Fill text with the words describing that bottle and purchase "
     . "(producer, wine, vintage, quantity, price, shop), cleaned up, so a separate lookup can identify the wine. Also fill qty if said.\n"
     . "- remove: they drank, opened, gave away, sold or broke bottles. status = consumed (drank/opened), gifted, sold or lost. "
@@ -71,6 +92,7 @@ $prompt = "You are the voice assistant of a private wine cellar app. The user sp
 $schema = [
     'type' => 'object',
     'properties' => [
+        'heard' => ['type' => 'string', 'description' => 'What the user said, with names spelled correctly'],
         'reply' => ['type' => 'string'],
         'actions' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
             'type'        => ['type' => 'string', 'enum' => ['add', 'remove', 'move', 'find', 'unknown']],
@@ -82,10 +104,12 @@ $schema = [
             'to_place_id' => ['type' => 'integer'],
         ], 'required' => ['type', 'text', 'vintage_ids', 'qty', 'status', 'note', 'to_place_id']]],
     ],
-    'required' => ['reply', 'actions'],
+    'required' => ['heard', 'reply', 'actions'],
 ];
-[$data] = gemini_json([['text' => $prompt]], $schema);
+[$data] = gemini_json($audio ? [$audio, ['text' => $prompt]] : [['text' => $prompt]], $schema);
 if (!is_array($data)) fail(502, 'Couldn’t make sense of that — try again.');
+$heard = trim((string)($data['heard'] ?? '')) ?: $text;
+if ($heard === '') fail(422, 'I didn’t catch anything — try again a little closer to the phone.');
 
 // ── Validate and enrich ──────────────────────────────────────────────────────
 $placeById = [];
@@ -108,7 +132,7 @@ foreach (array_slice((array)($data['actions'] ?? []), 0, 6) as $a) {
     $qty = max(0, min(120, (int)($a['qty'] ?? 0)));
     $out = ['type' => $type];
     if ($type === 'add') {
-        $out['text'] = trim((string)($a['text'] ?? '')) ?: $text;
+        $out['text'] = trim((string)($a['text'] ?? '')) ?: $heard;
         $out['qty'] = $qty;
     } elseif ($type === 'find') {
         $out['candidates'] = array_map($card, array_slice($ids, 0, 40));
@@ -127,5 +151,5 @@ foreach (array_slice((array)($data['actions'] ?? []), 0, 6) as $a) {
     $actions[] = $out;
 }
 if (!$actions) $actions[] = ['type' => 'unknown'];
-out(['text' => $text, 'reply' => trim((string)($data['reply'] ?? '')), 'actions' => $actions,
+out(['text' => $heard, 'heard_from' => $audio ? 'audio' : 'text', 'reply' => trim((string)($data['reply'] ?? '')), 'actions' => $actions,
      'places' => array_map(fn($p) => ['id' => (int)$p['id'], 'name' => $p['name']], $places)]);

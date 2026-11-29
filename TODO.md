@@ -30,7 +30,8 @@
 - [x] Add by search (online lookup with Google): "6 × Brangero Monvigliero 2019, 1200 kr for all"
 - [x] Voice assistant (tab-bar mic): add / drink / move / find with a review card per action
 - [ ] Voice: take magnums/halves into account when taking out (removal assumes 75 cl)
-- [ ] Capacitor: native speech plugin (WKWebView has no SpeechRecognition)
+- [x] Voice records audio and Gemini listens with the cellar as context (no browser speech-to-text)
+- [ ] Capacitor: add NSMicrophoneUsageDescription / RECORD_AUDIO permission for the mic
 - [ ] Back-label scan (grapes, ABV) / several bottles in one photo
 
 ## Prices & watchlist
