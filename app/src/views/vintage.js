@@ -86,7 +86,7 @@ export async function vintageView(root, id) {
     findBtn.disabled = true; findBtn.textContent = 'Looking…';
     try {
       const r = await api.findLabel({ vintage_id: id });
-      if (!r.image_url || !/^https?:/i.test(r.image_url)) { toast('No picture found online. Take your own when you open the case.'); return; }
+      if (!r.image_url || !/^https?:/i.test(r.image_url)) { toast('No picture found online this time. Try again, or take your own when you open the case.'); return; }
       sheet('Use this picture?', [
         linkedImg(r.image_url, 'found-img'),
         h('p', { class: 'hint' }, `From ${r.credit_host}. It’s linked, not copied, and your own photo replaces it whenever you take one.`),
