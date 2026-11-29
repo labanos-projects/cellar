@@ -63,6 +63,8 @@ export const api = {
   scan: (image) => call('POST', 'scan.php', { body: { image } }),
   lookUp: (text) => call('POST', 'scan.php', { body: { text } }),
   voice: (body) => call('POST', 'voice.php', { body }),
+  findLabel: (body) => call('POST', 'label_image.php', { body }),
+  uploadPhoto: (image) => call('POST', 'photo.php', { body: { image } }),
   prices: (vintage_id, size_ml) => call('GET', 'prices.php', { query: { vintage_id, size_ml } }),
   checkPrices: (vintage_id, size_ml, force) => call('POST', 'prices.php', { body: { vintage_id, size_ml, force: force ? 1 : 0 } }),
 

@@ -56,7 +56,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `voice.php`
+`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `voice.php` · `label_image.php` · `photo.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -80,6 +80,16 @@ changes as guarded `ALTER`s in try/catch, like di).
   `{text}`) and actions: add / remove (drank, gifted, sold, lost + note) / move / find / unknown. Server
   checks every id against the user's cellar. One **review card per action**; nothing changes until a card
   is confirmed. Add hands off to `lookUp()`; find is read-only. A text box works everywhere too.
+- **Label pictures** (`php/label_lib.php`): `cellar_vintages.label_image_url` + `label_image_credit`
+  (page it came from; NULL = your own photo). Own photos: `photo.php` (or a scan) → `uploads/labels/`.
+  Linked pictures for wines you can't photograph yet (closed cases): `label_image.php` asks Gemini +
+  `google_search` for the producer's product page and shop pages (+ shop URLs already in
+  `cellar_market_prices`), fetches them safely (public hosts only, manual redirects, byte/time caps),
+  reads schema.org Product image / og:image, probes sizes and prefers tall bottle shots from the producer.
+  **Linked, never copied**: the app loads it from the source with `referrerpolicy=no-referrer`, shows the
+  source host as a credit, hides it quietly if it breaks, and your own photo replaces it. Offered in the
+  confirm screen of search/voice adds and via "Find a picture online" on the wine page. Before an App Store
+  release: show only own photos (or producer media-kit images) to other users.
 - Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
 
 ## Prices

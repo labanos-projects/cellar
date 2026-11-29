@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, origin } from '../wine.js';
 import { sheet } from '../sheet.js';
 import { priceBlock } from './prices.js';
+import { linkedImg } from './scan.js';
+import { shrinkPhoto } from '../photo.js';
 
 const REMOVE_AS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
 const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
@@ -64,6 +66,44 @@ export async function vintageView(root, id) {
       } });
   };
 
+  // ── Label picture: your own photo, or a linked one from a producer/shop page ──
+  const img = /^https?:/i.test(v.label_image_url || '') ? v.label_image_url : null;
+  const linked = !!(img && v.label_image_credit);
+  const creditHost = linked ? (() => { try { return new URL(v.label_image_credit).hostname.replace(/^www\./, ''); } catch { return ''; } })() : '';
+  const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      toast('Saving photo…');
+      const shot = await shrinkPhoto(f);
+      const { url } = await api.uploadPhoto(shot.base64);
+      await api.updateVintage(id, { label_image_url: url, label_image_credit: null });
+      toast('Label photo saved.');
+      reload();
+    } catch (ex) { toast(ex.message, 'err'); }
+  } });
+  const findBtn = h('button', { class: 'link', type: 'button', onclick: async () => {
+    findBtn.disabled = true; findBtn.textContent = 'Looking…';
+    try {
+      const r = await api.findLabel({ vintage_id: id });
+      if (!r.image_url || !/^https?:/i.test(r.image_url)) { toast('No picture found online. Take your own when you open the case.'); return; }
+      sheet('Use this picture?', [
+        linkedImg(r.image_url, 'found-img'),
+        h('p', { class: 'hint' }, `From ${r.credit_host}. It’s linked, not copied, and your own photo replaces it whenever you take one.`),
+      ], { confirm: 'Use it', onConfirm: async () => {
+        await api.updateVintage(id, { label_image_url: r.image_url, label_image_credit: r.credit_url });
+        toast('Picture added.');
+        reload();
+      } });
+    } catch (ex) { toast(ex.message, 'err'); }
+    finally { findBtn.disabled = false; findBtn.textContent = 'Find a picture online'; }
+  } }, 'Find a picture online');
+  const picActions = h('div', { class: 'pic-actions' },
+    h('button', { class: 'link', type: 'button', onclick: () => camIn.click() },
+      img ? (linked ? 'Use my own photo' : 'Retake photo') : 'Take a label photo'),
+    img ? null : findBtn,
+    camIn);
+
   const grapes = (wine.grapes || []).map((g) => g.percent ? `${g.name} ${g.percent}%` : g.name).join(', ');
   const facts = [
     ['Style', styleLabel(wine.style)],
@@ -77,14 +117,17 @@ export async function vintageView(root, id) {
     h('header', { class: 'top top-back' },
       h('button', { class: 'back', onclick: () => history.length > 1 ? history.back() : go('/'), 'aria-label': 'Back' }, '‹'),
       h('div', {})),
-    h('section', { class: `label-card${v.label_image_url ? ' has-photo' : ''}` },
+    h('section', { class: `label-card${img ? ' has-photo' : ''}` },
       capsule(wine.style),
       h('div', {},
         h('p', { class: 'producer' }, wine.producer_name),
         h('h1', { class: 'wine-title' }, wine.name),
         h('p', { class: 'vintage-big' }, vintageLabel(v.vintage))),
-      v.label_image_url ? h('a', { class: 'label-photo', href: v.label_image_url, target: '_blank', rel: 'noopener' },
-        h('img', { src: v.label_image_url, alt: `Label of ${wine.name}`, loading: 'lazy' })) : null),
+      img ? h('div', { class: 'label-photo' },
+        h('a', { href: linked ? v.label_image_credit : img, target: '_blank', rel: 'noopener noreferrer' },
+          linkedImg(img, linked ? 'is-linked' : '', (e) => { e.target.closest('.label-card')?.classList.remove('has-photo'); e.target.closest('.label-photo')?.remove(); })),
+        linked ? h('small', { class: 'credit' }, creditHost) : null) : null),
+    picActions,
     h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h2', {}, 'Drinking window'),
         h('button', { class: 'link', onclick: windowSheet }, v.drink_from || v.drink_until ? 'Edit' : 'Set')),
