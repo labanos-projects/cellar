@@ -15,6 +15,6 @@ Options -Indexes
 RedirectMatch 302 ^/cellar/?$ /cellar/app/
 
 # Never serve the helper libraries directly
-<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib)\.php$">
+<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib|price_lib)\.php$">
     Require all denied
 </FilesMatch>
