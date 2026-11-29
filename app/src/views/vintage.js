@@ -5,17 +5,19 @@ import { sheet } from '../sheet.js';
 import { priceBlock } from './prices.js';
 import { linkedImg } from './scan.js';
 import { shrinkPhoto } from '../photo.js';
+import { watchSheet } from '../watch.js';
 
 const REMOVE_AS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
 const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
 
 export async function vintageView(root, id) {
   const v = await api.vintage(id);
-  const [wine, bottles, gone, locations] = await Promise.all([
+  const [wine, bottles, gone, locations, watched] = await Promise.all([
     api.wine(v.wine_id),
     api.bottles({ vintage_id: id }),
     api.bottles({ vintage_id: id, status: 'removed' }),
     api.locations(),
+    api.watchlist().catch(() => []),
   ]);
   const reload = () => vintageView(root, id);
   const locName = (lid) => locations.find((l) => String(l.id) === String(lid))?.name;
@@ -104,6 +106,15 @@ export async function vintageView(root, id) {
     img ? null : findBtn,
     camIn);
 
+  // Watching this vintage, or any vintage of the wine? The specific one wins.
+  const mine = watched.filter((e) => e.wine_id === Number(v.wine_id));
+  const watch = mine.find((e) => e.vintage_id === Number(id)) || mine.find((e) => e.vintage_id === null);
+  const watchName = `${wine.producer_name} ${wine.name}`;
+  const watchBtn = h('button', { class: `link watch-btn${watch ? ' on' : ''}`, type: 'button',
+    onclick: () => watch ? watchSheet({ entry: watch, name: watchName, onDone: reload })
+      : watchSheet({ wineId: Number(v.wine_id), name: watchName, vintageId: Number(id), vintage: v.vintage, onDone: reload }) },
+    watch ? (watch.vintage_id ? '★ Watching' : '★ Watching all vintages') : '☆ Watch');
+
   const grapes = (wine.grapes || []).map((g) => g.percent ? `${g.name} ${g.percent}%` : g.name).join(', ');
   const facts = [
     ['Style', styleLabel(wine.style)],
@@ -116,7 +127,7 @@ export async function vintageView(root, id) {
   mount(root,
     h('header', { class: 'top top-back' },
       h('button', { class: 'back', onclick: () => history.length > 1 ? history.back() : go('/'), 'aria-label': 'Back' }, '‹'),
-      h('div', {})),
+      h('div', {}), watchBtn),
     h('section', { class: `label-card${img ? ' has-photo' : ''}` },
       capsule(wine.style),
       h('div', {},
