@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { purchasePrice } from '../price.js';
 import { STYLES, SIZES, capsule, vintageLabel, origin } from '../wine.js';
 import { shrinkPhoto } from '../photo.js';
+import { watchSheet } from '../watch.js';
 
 // Scan mode: photo → Gemini reads the label → confirm → saved → next bottle.
 // Built for entering a whole cellar in one go: the place and currency stick
@@ -17,11 +18,13 @@ let sessionCount = 0;
 
 // Search/voice hand-off from the Add screen: the text is looked up online and lands
 // in the same confirm screen as a label photo.
+// { watch: true } opens it for the watchlist instead of the cellar.
 let pending = null;
-export function lookUp(text) { pending = text; go('/scan'); }
+export function lookUp(text, { watch = false } = {}) { pending = { text, watch }; go('/scan'); }
 
 export async function scanView(root) {
-  const byText = pending;
+  const byText = pending?.text || null;
+  const watchMode = !!pending?.watch;
   pending = null;
   const locations = await api.locations();
 
@@ -36,7 +39,7 @@ export async function scanView(root) {
 
   const header = () => h('header', { class: 'top top-back' },
     h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': 'Back' }, '‹'),
-    h('div', {}, h('h1', { class: 'title' }, byText ? 'Look up a wine' : 'Scan labels'),
+    h('div', {}, h('h1', { class: 'title' }, watchMode ? 'Watch a wine' : byText ? 'Look up a wine' : 'Scan labels'),
       h('p', { class: 'subtitle' }, sessionCount ? `${sessionCount} added this session` : byText ? 'Found with Google search.' : 'Photograph the front label, straight on.')));
 
   const shootButtons = (primaryLabel = 'Take photo') => h('div', { class: 'shoot' },
@@ -181,10 +184,8 @@ export async function scanView(root) {
             h('small', {}, previewUrl ? 'An estimate from the label; you can edit it later.' : 'An estimate; you can edit it later.')))
       : null;
 
-    const btn = h('button', { class: 'btn btn-primary btn-wide', type: 'submit' }, 'Add to cellar');
-    const form = h('form', { class: 'form', onsubmit: async (e) => {
-      e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
-      try {
+    // The chosen catalogue wine, or the new one created from the fields above.
+    async function resolveWine() {
         let wineId = Number(choice), wineName;
         if (choice === 'new') {
           const val = (k) => w[k].value.trim();
@@ -202,13 +203,12 @@ export async function scanView(root) {
           }
         }
         wineName ||= (() => { const m = matches.find((x) => x.wine_id === wineId); return m ? `${m.producer_name} ${m.name}` : `${w.producer.value} ${w.name.value}`; })();
-        const vintage = nv.checked ? 0 : Number(year.value);
-        const res = await api.addBottles({
-          wine_id: wineId, vintage, qty, size_ml: Number(size.value), location_id: place.value || null,
-          purchase_price: price.perBottle(), purchase_currency: currency.value, vendor: vendor.value, photo_url,
-        });
-        // Fill gaps on the vintage only — never overwrite what's already there.
-        const v = await api.vintage(res.vintage_id);
+        return { wineId, wineName };
+    }
+
+    // Fill gaps on the vintage only — never overwrite what's already there.
+    async function fillGaps(vintageId) {
+        const v = await api.vintage(vintageId);
         const patch = {};
         if (winBox && useWin.checked && !v.drink_from && !v.drink_until) {
           if (label.drink_from) patch.drink_from = label.drink_from;
@@ -220,7 +220,42 @@ export async function scanView(root) {
           patch.label_image_url = found.image_url; patch.label_image_credit = found.credit_url;
         }
         if (label.alcohol_pct && !v.alcohol_pct) patch.alcohol_pct = label.alcohol_pct;
-        if (Object.keys(patch).length) await api.updateVintage(res.vintage_id, patch);
+        if (Object.keys(patch).length) await api.updateVintage(vintageId, patch);
+    }
+
+    // In watch mode the bottle fields are hidden; the first tap on "Add to cellar instead" shows them.
+    const btn = h('button', { class: `btn ${watchMode ? 'btn-ghost' : 'btn-primary'} btn-wide`, type: 'submit', onclick: (e) => {
+      const box = form.querySelector('.buy-box');
+      if (!box?.hidden) return;
+      e.preventDefault(); box.hidden = false;
+      btn.className = 'btn btn-primary btn-wide'; btn.textContent = 'Add to cellar';
+      watchBtn.className = 'btn btn-ghost btn-wide';
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } }, watchMode ? 'Add to cellar instead' : 'Add to cellar');
+    // Watch instead of buying: makes sure the wine and vintage exist, then asks which vintage(s) and a target price.
+    const watchBtn = h('button', { class: `btn ${watchMode ? 'btn-primary' : 'btn-ghost'} btn-wide`, type: 'button', onclick: async () => {
+      err.textContent = '';
+      if (!nv.checked && !year.value) { err.textContent = 'Add the vintage, or tick Non-vintage.'; year.focus(); return; }
+      watchBtn.disabled = true;
+      try {
+        const { wineId, wineName } = await resolveWine();
+        const vintage = nv.checked ? 0 : Number(year.value);
+        const vt = await api.ensureVintage({ wine_id: wineId, vintage });
+        await fillGaps(vt.id);
+        watchSheet({ wineId, name: wineName, vintageId: vt.id, vintage, onDone: () => go('/watch') });
+      } catch (ex) { err.textContent = ex.message; }
+      finally { watchBtn.disabled = false; }
+    } }, watchMode ? 'Add to watchlist' : 'Watch instead');
+    const form = h('form', { class: 'form', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const { wineId, wineName } = await resolveWine();
+        const vintage = nv.checked ? 0 : Number(year.value);
+        const res = await api.addBottles({
+          wine_id: wineId, vintage, qty, size_ml: Number(size.value), location_id: place.value || null,
+          purchase_price: price.perBottle(), purchase_currency: currency.value, vendor: vendor.value, photo_url,
+        });
+        await fillGaps(res.vintage_id);
         sessionCount += qty;
         saved({ name: wineName, vintage, qty, vintageId: res.vintage_id, previewUrl });
       } catch (ex) {
@@ -242,13 +277,14 @@ export async function scanView(root) {
       h('div', { class: 'field' }, h('span', {}, 'Which wine is this?'), picks),
       newFields,
       h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
-      h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
-      h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
-      h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
-      field('Bought from', vendor),
+      h('div', { class: 'form buy-box', hidden: watchMode },
+        h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
+        h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
+        h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
+        field('Bought from', vendor)),
       foundBox,
       winBox,
-      err, btn,
+      err, watchMode ? [watchBtn, btn] : [btn, watchBtn],
       previewUrl
         ? h('button', { class: 'btn btn-ghost btn-wide', type: 'button', onclick: () => camera.click() }, 'Retake photo')
         : h('a', { class: 'btn btn-ghost btn-wide', href: '#/add' }, 'Search again'));
