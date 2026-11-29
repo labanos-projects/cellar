@@ -6,12 +6,12 @@
 //
 // Model in one breath:
 //   catalogue (shared by all users)  producers → wines → vintages (+ grapes, market prices)
-//   user data (owned by users.id)    locations, bottles (one row per physical bottle), tastings
+//   user data (owned by users.id)    locations, bottles (one row per physical bottle), tastings, watchlist
 //   auth                             cellar_sessions → shared `users` table
 
 function run_migrations($pdo) {
 
-    // ── Auth ──────────────────────────────────────────────────────────────
+    // ── Auth ─────────────────────────────────────────────────────────────────────
     // Logins use the shared `users` table (same email/password as investtracker),
     // but sessions live here so logging into the cellar doesn't rotate
     // users.api_token and log you out of investtracker. Only a SHA-256 of the
@@ -25,7 +25,7 @@ function run_migrations($pdo) {
         CONSTRAINT fk_cs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    // ── Catalogue (shared metadata) ───────────────────────────────────────
+    // ── Catalogue (shared metadata) ───────────────────────────────────────────
     // Winery / château / distillery.
     $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_producers (
         id          INT AUTO_INCREMENT PRIMARY KEY,
@@ -173,6 +173,28 @@ function run_migrations($pdo) {
         CONSTRAINT fk_tasting_bottle  FOREIGN KEY (bottle_id)  REFERENCES cellar_bottles(id)  ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // Wines you follow in shops, owned or not. vintage_id NULL = any vintage of the wine.
+    // target_price is per bottle in DKK. flags = what the last manual check noticed
+    // (price drop, new shop / back in stock, new vintage); the target flag is worked out live.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_watchlist (
+        id                   INT AUTO_INCREMENT PRIMARY KEY,
+        user_id              INT NOT NULL,
+        wine_id              INT NOT NULL,
+        vintage_id           INT NULL COMMENT 'NULL = any vintage',
+        size_ml              SMALLINT UNSIGNED NOT NULL DEFAULT 750,
+        target_price         DECIMAL(10,2) NULL COMMENT 'per bottle, DKK',
+        note                 VARCHAR(500) NULL,
+        last_checked_at      DATETIME NULL,
+        last_offer_count     SMALLINT UNSIGNED NULL,
+        latest_vintage_seen  SMALLINT UNSIGNED NULL COMMENT 'any-vintage entries: newest vintage found in shops',
+        flags                JSON NULL,
+        created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_watch_user (user_id),
+        CONSTRAINT fk_watch_user    FOREIGN KEY (user_id)    REFERENCES users(id)           ON DELETE CASCADE,
+        CONSTRAINT fk_watch_wine    FOREIGN KEY (wine_id)    REFERENCES cellar_wines(id)    ON DELETE CASCADE,
+        CONSTRAINT fk_watch_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     // ── Later changes (guarded, idempotent) ───────────────────────────────
     // Where a linked label picture came from (shop or producer page). NULL = your own photo.
     add_column_if_missing($pdo, 'cellar_vintages', 'label_image_credit', 'VARCHAR(500) NULL AFTER label_image_url');
@@ -188,4 +210,3 @@ function add_column_if_missing($pdo, $table, $column, $definition) {
         error_log("migration $table.$column: " . $e->getMessage());
     }
 }
-

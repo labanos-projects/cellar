@@ -1,6 +1,7 @@
 import { h, mount } from '../dom.js';
 import { api } from '../api.js';
 import { capsule, vintageLabel } from '../wine.js';
+import { backToMore } from './more.js';
 
 const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
 
@@ -9,8 +10,7 @@ export async function historyView(root) {
     .sort((a, b) => String(b.removed_at).localeCompare(String(a.removed_at)));
 
   mount(root,
-    h('header', { class: 'top' }, h('div', {}, h('h1', { class: 'title' }, 'Drunk'),
-      h('p', { class: 'subtitle' }, rows.length ? `${rows.length} bottle${rows.length === 1 ? '' : 's'} out of the cellar` : 'Bottles you take out show up here.'))),
+    backToMore('Drunk', rows.length ? `${rows.length} bottle${rows.length === 1 ? '' : 's'} out of the cellar` : 'Bottles you take out show up here.'),
     rows.length
       ? h('div', { class: 'list' }, groupByMonth(rows).map(([month, items]) => [
           h('h2', { class: 'list-group' }, month),

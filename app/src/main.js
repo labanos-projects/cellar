@@ -9,6 +9,8 @@ import { addView } from './views/add.js';
 import { historyView } from './views/history.js';
 import { placesView } from './views/places.js';
 import { scanView } from './views/scan.js';
+import { watchlistView } from './views/watchlist.js';
+import { moreView } from './views/more.js';
 import { openAssistant, micIcon } from './assistant.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
@@ -17,15 +19,17 @@ const routes = [
   [/^\/v\/(\d+)$/, vintageView, 'cellar'],
   [/^\/add(?:\/(\d+))?$/, addView, 'add'],
   [/^\/scan$/, scanView, 'add'],
-  [/^\/history$/, historyView, 'history'],
-  [/^\/places$/, placesView, 'places'],
+  [/^\/watch$/, watchlistView, 'watch'],
+  [/^\/more$/, moreView, 'more'],
+  [/^\/history$/, historyView, 'more'],
+  [/^\/places$/, placesView, 'more'],
 ];
 
 const TABS = [
   ['cellar', '#/', 'Cellar', 'M7 3h10v4l2 3v11H5V10l2-3zM9 13h6'],
   ['add', '#/add', 'Add', 'M12 5v14M5 12h14'],
-  ['history', '#/history', 'Drunk', 'M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7'],
-  ['places', '#/places', 'Places', 'M4 20V9l8-5 8 5v11M9 20v-6h6v6'],
+  ['watch', '#/watch', 'Watchlist', 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6'],
+  ['more', '#/more', 'More', 'M4 7h16M4 12h16M4 17h16'],
 ];
 
 const icon = (d) => {

@@ -39,7 +39,11 @@
 ## Prices & watchlist
 - [x] Purchase price per bottle or "for all" (case) on scan + add
 - [x] Retail price lookup with Gemini + Google Search → `cellar_market_prices`, shown on the wine page
-- [ ] Watchlist: track wines (owned or not), target price, "watch" from scan
+- [x] Watchlist tab: track wines (owned or not, one or any vintage), target price, note, "Watch instead" from scan/look-up
+- [x] Manual "Check prices" with flags: target, price drop, new shop / back in stock, new vintage
+- [x] Drunk and Places moved under a More tab
+- [ ] Voice: "watch …" as its own action (today: add → Watch instead on the confirm screen)
+- [ ] Plan for critic ratings (Robert Parker subscription; web search for publicly quoted scores is one option)
 - [ ] Weekly scheduled refresh of watched wines (GitHub Actions cron → PHP endpoint) + alert when at/below target
 - [ ] Price chart over time on the wine page
 

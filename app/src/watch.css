@@ -1,0 +1,21 @@
+/* More menu and Watchlist (imported from watch.js). */
+/* ── More menu ──────────────────────────────────────── */
+.menu { list-style: none; margin: 0; padding: 0; }
+.menu-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--rule); color: inherit; text-decoration: none; }
+.menu-text { flex: 1; display: grid; gap: 2px; }
+.menu-text small { color: var(--slate); font-size: .82rem; }
+.menu-go { color: var(--slate); font-size: 1.4rem; line-height: 1; }
+.top-back .btn-round { margin-left: auto; }
+
+/* ── Watchlist ──────────────────────────────────────── */
+.watch-btn { margin-left: auto; white-space: nowrap; }
+.watch-btn.on { color: var(--ink); }
+.watch-row .wine-side { text-align: right; }
+.watch-price { font: 600 1.15rem/1.1 var(--serif); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.watch-hint { margin: 10px 0 4px; }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.flag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 12px; font-size: .8rem; font-weight: 600;
+  background: #fff; border: 1px solid var(--rule); color: var(--ink); }
+.flag-target { border-color: var(--garnet); color: var(--garnet); }
+.flag-drop { border-color: var(--moss); color: var(--moss); }
+.watch-links { display: flex; justify-content: space-between; align-items: center; }

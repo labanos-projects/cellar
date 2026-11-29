@@ -16,8 +16,8 @@ env:
   # db_connect.php and ai_config.php only have placeholders in the repo; the "Render"
   # steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY) just before upload.
   DEPLOY_FILES: >-
-    db_connect.php ai_config.php lib.php catalog_lib.php gemini_lib.php label_lib.php db_migrate.php auth.php wines.php
-    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php .htaccess
+    db_connect.php ai_config.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
+    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php .htaccess
 
 jobs:
   deploy:
