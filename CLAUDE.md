@@ -71,12 +71,15 @@ changes as guarded `ALTER`s in try/catch, like di).
 - **Search** (Add screen): local catalogue search as you type, plus "Look up “…”" (or Enter) which sends the
   text to `scan.php {text}` → Gemini + `google_search` identifies the wine and also picks out qty, price
   (per bottle / for all), currency and shop → same confirm screen as a photo (`lookUp()` in scan.js).
-- **Voice assistant**: mic in the middle of the tab bar → `src/assistant.js` (bottom sheet; listens with the
-  browser's SpeechRecognition via `src/voice.js`, DA/EN toggle, default da-DK; a text box works too) →
-  `voice.php {text}` → Gemini (no search) gets a compact list of the user's cellar (vintage ids, counts,
-  places, windows) + places and returns actions: add / remove (drank, gifted, sold, lost + note) / move /
-  find / unknown. Server checks every id against the user's cellar. One **review card per action**; nothing
-  changes until a card is confirmed. Add hands off to `lookUp()`; find is read-only.
+- **Voice assistant**: mic in the middle of the tab bar → `src/assistant.js` (bottom sheet). It **records**
+  (`src/voice.js`: getUserMedia + MediaRecorder, level ring + clock, no live transcript, no stop-on-silence;
+  tap to stop, 60 s cap) and converts to 16 kHz mono WAV in the browser (falls back to webm/m4a) →
+  `voice.php {audio, mime}` → Gemini **listens to the audio itself** together with a compact list of the
+  user's cellar (vintage ids, names, counts, places, windows) + places, so accented Italian/French/Spanish
+  names map to the real spellings. Returns `heard` (clean transcript, editable in the sheet → re-run as
+  `{text}`) and actions: add / remove (drank, gifted, sold, lost + note) / move / find / unknown. Server
+  checks every id against the user's cellar. One **review card per action**; nothing changes until a card
+  is confirmed. Add hands off to `lookUp()`; find is read-only. A text box works everywhere too.
 - Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
 
 ## Prices

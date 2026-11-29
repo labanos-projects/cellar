@@ -28,3 +28,10 @@
 .card .wine-row { padding: 10px 0; }
 .card-find .list { max-height: 50dvh; overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+/* Recording: a ring that breathes with your voice, a quiet clock, no live text. */
+.mic-big.on { animation: none; box-shadow: 0 0 0 calc(4px + var(--level, 0) * 22px) rgba(122, 31, 43, .16); transition: box-shadow .08s linear; }
+.rec-clock { min-width: 3ch; font: 600 .95rem var(--sans); color: var(--slate); font-variant-numeric: tabular-nums; }
+.rec-status { margin: 0; text-align: center; color: var(--slate); }
+.rec-status:empty { display: none; }
+.heard { display: grid; justify-items: center; gap: 2px; }
+@media (prefers-reduced-motion: reduce) { .mic-big.on { transition: none; } }

@@ -1,12 +1,12 @@
-import { h, mount, toast, go } from './dom.js';
+import { h, mount, toast } from './dom.js';
 import { api } from './api.js';
 import { capsule, vintageLabel, origin, windowBand } from './wine.js';
-import { dictation, voiceLang, setVoiceLang, LANGS } from './voice.js';
+import { canRecord, startRecording } from './voice.js';
 import { lookUp } from './views/scan.js';
 import './assistant.css';
 
-// The voice assistant behind the mic in the tab bar. Speak (or type) → voice.php turns it into
-// actions → one review card per action → nothing changes until you confirm a card.
+// The voice assistant behind the mic in the tab bar. Record (or type) → voice.php, where Gemini
+// listens to the recording with your cellar as context, turns it into actions → one review card per action → nothing changes until you confirm a card.
 // Add hands off to the online lookup and its confirm screen; find only reads.
 const STATUS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
 const DONE_TEXT = { consumed: 'Marked as drunk', gifted: 'Marked as given away', sold: 'Marked as sold', lost: 'Marked as broken or lost' };
@@ -15,65 +15,77 @@ const wineTitle = (c) => `${c.producer_name} ${c.wine_name} ${vintageLabel(c.vin
 export function openAssistant({ onChange } = {}) {
   let changed = false;
   const dlg = h('dialog', { class: 'sheet assistant', 'aria-label': 'Voice assistant' });
-  const close = () => { voice?.stop(); dlg.close(); dlg.remove(); if (changed) onChange?.(); };
+  const close = () => { rec?.cancel(); rec = null; dlg.close(); dlg.remove(); if (changed) onChange?.(); };
   const body = h('div', { class: 'assistant-body' });
 
-  // ── Input: mic + text ──────────────────────────────────────────────────────
-  const said = h('p', { class: 'said', 'aria-live': 'polite' });
-  const status = h('p', { class: 'hint', role: 'status' });
+  // ── Input: record (tap to start, tap to stop) or type ───────────────────────
+  let rec = null, starting = false;
+  const status = h('p', { class: 'rec-status', role: 'status', 'aria-live': 'polite' });
+  const clock = h('span', { class: 'rec-clock', 'aria-hidden': 'true' });
   const typed = h('input', { type: 'text', class: 'search', placeholder: 'Or type it…', enterkeyhint: 'send', autocomplete: 'off',
-    onkeydown: (e) => { if (e.key === 'Enter' && typed.value.trim()) { e.preventDefault(); run(typed.value.trim()); } } });
-  const mic = h('button', { type: 'button', class: 'mic mic-big', 'aria-label': 'Start or stop listening' }, micIcon());
-  const lang = h('button', { type: 'button', class: 'mic-lang', 'aria-label': 'Speech language' },
-    LANGS.find(([l]) => l === voiceLang())?.[1] || 'DA');
-  lang.addEventListener('click', () => {
-    const i = LANGS.findIndex(([l]) => l === voiceLang());
-    const [l, label] = LANGS[(i + 1) % LANGS.length];
-    setVoiceLang(l); lang.textContent = label;
-  });
-  const voice = dictation({
-    onText: (t) => { said.textContent = `“${t}”`; },
-    onFinal: (t) => run(t),
-    onState: (st, msg) => {
-      mic.classList.toggle('on', st === 'listening');
-      mic.setAttribute('aria-pressed', String(st === 'listening'));
-      status.textContent = st === 'listening' ? 'Listening… tap again when you’re done.' : st === 'error' ? msg : '';
-    },
-  });
-  mic.addEventListener('click', () => voice.toggle());
+    onkeydown: (e) => { if (e.key === 'Enter' && typed.value.trim()) { e.preventDefault(); run({ text: typed.value.trim() }); } } });
+  const mic = h('button', { type: 'button', class: 'mic mic-big', 'aria-label': 'Start recording' }, micIcon());
+  mic.addEventListener('click', () => { if (starting) return; if (rec) finish(); else record(); });
+
+  async function record() {
+    status.textContent = ''; starting = true;
+    try {
+      rec = await startRecording({
+        onTick: (lvl, secs) => {
+          mic.style.setProperty('--level', lvl.toFixed(2));
+          clock.textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+        },
+        onLimit: () => finish(),
+      });
+    } catch (e) { rec = null; status.textContent = e.message; return; } finally { starting = false; }
+    if (!dlg.open) { rec.cancel(); rec = null; return; } // sheet closed while the mic was starting
+    mic.classList.add('on'); mic.setAttribute('aria-label', 'Stop recording — I’m done');
+    status.textContent = 'I’m listening. Take your time — tap when you’re done.';
+  }
+  async function finish() {
+    const r = rec; rec = null;
+    mic.classList.remove('on'); mic.style.removeProperty('--level');
+    try { run({ recording: await r.stop() }); }
+    catch (e) { status.textContent = e.message; clock.textContent = ''; mic.setAttribute('aria-label', 'Start recording'); }
+  }
 
   const examples = h('ul', { class: 'examples' },
     ['“Drak en Brangero 2019 med Anders – den var fantastisk”', '“6 Monvigliero 2019, 1200 kr for dem alle”',
       '“Flyt to Barolo til vinkøleskabet”', '“What should I drink soon?”'].map((t) => h('li', {}, t)));
 
-  function listen() {
-    said.textContent = ''; typed.value = '';
+  function listen({ autostart = true, prefill = '' } = {}) {
+    typed.value = prefill; status.textContent = ''; clock.textContent = '';
     mount(body,
-      h('div', { class: 'listen' }, voice ? mic : null, voice ? lang : null),
-      said, status,
-      voice ? null : h('p', { class: 'hint' }, 'This browser can’t listen, but your keyboard’s dictation mic works in the box below.'),
+      canRecord() ? h('div', { class: 'listen' }, mic, clock) : h('p', { class: 'hint' }, 'This browser can’t record, but you can type (or use your keyboard’s mic).'),
+      status,
       typed,
       h('p', { class: 'hint' }, 'Add, drink, move or find. For example:'), examples);
-    if (voice) voice.toggle(); else typed.focus();
+    if (prefill) { typed.focus(); typed.setSelectionRange(prefill.length, prefill.length); }
+    else if (autostart && canRecord()) record(); else typed.focus();
   }
 
   // ── Understanding ──────────────────────────────────────────────────────
-  async function run(text) {
-    voice?.stop();
-    mount(body, h('p', { class: 'said' }, `“${text}”`),
-      h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Working out what you mean…'));
+  async function run({ text, recording }) {
+    rec?.cancel(); rec = null;
+    mount(body, text ? h('p', { class: 'said' }, `“${text}”`) : null,
+      h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }),
+        recording ? 'Listening to that and working out what you mean…' : 'Working out what you mean…'));
     try {
-      const res = await api.voice(text);
+      const res = await api.voice(recording ? { audio: recording.base64, mime: recording.mime } : { text });
       mount(body,
-        h('p', { class: 'said' }, `“${res.text}”`),
+        h('div', { class: 'heard' },
+          h('p', { class: 'said' }, `“${res.text}”`),
+          h('button', { type: 'button', class: 'link', onclick: () => listen({ prefill: res.text }) }, 'Not quite? Edit')),
         res.reply ? h('p', { class: 'reply' }, res.reply) : null,
         res.actions.map((a) => actionCard(a, res)),
         h('div', { class: 'sheet-actions' },
-          h('button', { type: 'button', class: 'btn btn-ghost', onclick: listen }, 'Say something else'),
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => listen() }, 'Say something else'),
           h('button', { type: 'button', class: 'btn', onclick: close }, 'Close')));
     } catch (e) {
-      mount(body, h('p', { class: 'said' }, `“${text}”`), h('p', { class: 'form-error' }, e.message),
-        h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: listen }, 'Try again')));
+      mount(body, text ? h('p', { class: 'said' }, `“${text}”`) : null, h('p', { class: 'form-error' }, e.message),
+        h('div', { class: 'sheet-actions' },
+          text ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => listen({ prefill: text }) }, 'Edit') : null,
+          h('button', { type: 'button', class: 'btn btn-primary', onclick: () => listen() }, 'Try again')));
     }
   }
 
