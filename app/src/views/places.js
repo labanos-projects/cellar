@@ -1,5 +1,5 @@
 import { h, mount, toast } from '../dom.js';
-import { api, session } from '../api.js';
+import { api } from '../api.js';
 import { sheet } from '../sheet.js';
 
 export async function placesView(root) {
@@ -28,10 +28,9 @@ export async function placesView(root) {
     await api.deleteLocation(p.id); toast('Place deleted.'); reload();
   } });
 
-  const logout = async () => { try { await api.logout(); } catch {} session.clear(); location.hash = '#/'; location.reload(); };
-
   mount(root,
-    h('header', { class: 'top' },
+    h('header', { class: 'top top-back' },
+      h('button', { class: 'back', onclick: () => { location.hash = '#/more'; }, 'aria-label': 'Back' }, '‹'),
       h('div', {}, h('h1', { class: 'title' }, 'Places'), h('p', { class: 'subtitle' }, 'Where your bottles are kept.')),
       h('button', { class: 'btn btn-primary btn-round', onclick: () => edit(null), 'aria-label': 'New place' }, '+')),
     places.length
@@ -41,8 +40,5 @@ export async function placesView(root) {
           h('button', { class: 'link', onclick: () => edit(p) }, 'Edit'),
           h('button', { class: 'link link-danger', onclick: () => remove(p) }, 'Delete'))))
       : h('div', { class: 'empty' }, h('p', {}, 'No places yet. Add your wine fridge, racks or off-site storage.'),
-          h('button', { class: 'btn btn-primary', onclick: () => edit(null) }, 'Add a place')),
-    h('section', { class: 'block account' },
-      h('p', { class: 'hint' }, `Logged in as ${session.get()?.email || ''}`),
-      h('button', { class: 'btn btn-ghost', onclick: logout }, 'Log out')));
+          h('button', { class: 'btn btn-primary', onclick: () => edit(null) }, 'Add a place')));
 }

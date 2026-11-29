@@ -68,6 +68,14 @@ export const api = {
   prices: (vintage_id, size_ml) => call('GET', 'prices.php', { query: { vintage_id, size_ml } }),
   checkPrices: (vintage_id, size_ml, force) => call('POST', 'prices.php', { body: { vintage_id, size_ml, force: force ? 1 : 0 } }),
 
+  ensureVintage: (b) => call('POST', 'vintages.php', { body: b }),
+
+  watchlist: () => call('GET', 'watchlist.php'),
+  watch: (b) => call('POST', 'watchlist.php', { body: b }),
+  updateWatch: (id, b) => call('PUT', 'watchlist.php', { query: { id }, body: b }),
+  unwatch: (id) => call('DELETE', 'watchlist.php', { query: { id } }),
+  checkWatch: (id, force) => call('POST', 'watchlist.php', { query: { action: 'check' }, body: { id, force: force ? 1 : 0 } }),
+
   locations: () => call('GET', 'locations.php'),
   createLocation: (b) => call('POST', 'locations.php', { body: b }),
   updateLocation: (id, b) => call('PUT', 'locations.php', { query: { id }, body: b }),
