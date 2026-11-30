@@ -57,7 +57,11 @@
 
 ## Feature flags
 - [x] Flags per user / admins / everyone + min app version; More → Features admin screen; `X-App-Version` header
-- [ ] Whisky support behind `whisky` (distillery, age statement, cask, ABV, bottler/independent, batch …)
+- [x] Whisky model + screens behind `whisky`: distillery / expression / release (distilled, bottled, age, ABV, cask, cask no., edition, bottler)
+- [ ] Whisky: label scan + voice + look-up should fill the release fields (today they create the expression only)
+- [ ] Whisky: opened bottles / fill level, tasting notes
+- [ ] Whisky: shop price lookup prompt is wine-worded — check results for whisky
+- [ ] Turn `whisky` on for everyone, then remove the flag
 
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)

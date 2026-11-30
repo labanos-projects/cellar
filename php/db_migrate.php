@@ -274,6 +274,37 @@ function run_migrations($pdo) {
     // ── Later changes (guarded, idempotent) ───────────────────────────────
     // Where a linked label picture came from (shop or producer page). NULL = your own photo.
     add_column_if_missing($pdo, 'cellar_vintages', 'label_image_credit', 'VARCHAR(500) NULL AFTER label_image_url');
+
+    // Whisky (kind='spirit'). cellar_wines = the expression (distillery = producer), cellar_vintages = one
+    // release/bottling of it: vintage = distilled year (0 = unknown), plus bottled year, age, ABV, cask …
+    // Several releases can share a distilled year (e.g. 22 yo and 23 yo from 1994), so release_key
+    // (built from bottled year, age, ABV and cask no. — see release_key()) is part of the unique key.
+    // Wines keep release_key = '' and behave exactly as before.
+    add_column_if_missing($pdo, 'cellar_wines', 'spirit_type', "VARCHAR(40) NULL COMMENT 'single malt, blended malt, blend, grain, rye, single pot still …' AFTER style");
+    add_column_if_missing($pdo, 'cellar_wines', 'bottler', "VARCHAR(150) NULL COMMENT 'independent bottler; NULL = the distillery itself' AFTER spirit_type");
+    add_column_if_missing($pdo, 'cellar_vintages', 'bottled_year', 'SMALLINT UNSIGNED NULL AFTER vintage');
+    add_column_if_missing($pdo, 'cellar_vintages', 'age_years', 'DECIMAL(4,1) NULL AFTER bottled_year');
+    add_column_if_missing($pdo, 'cellar_vintages', 'cask', 'VARCHAR(300) NULL AFTER alcohol_pct');
+    add_column_if_missing($pdo, 'cellar_vintages', 'cask_no', 'VARCHAR(100) NULL AFTER cask');
+    add_column_if_missing($pdo, 'cellar_vintages', 'edition', "VARCHAR(300) NULL COMMENT 'series / edition, e.g. Springbank Society, Cask Strength' AFTER cask_no");
+    add_column_if_missing($pdo, 'cellar_vintages', 'release_key', "VARCHAR(120) NOT NULL DEFAULT '' AFTER edition");
+    widen_unique_if_needed($pdo, 'cellar_vintages', 'uniq_vintage', ['wine_id', 'vintage', 'release_key']);
+}
+
+// Replace a unique key with a wider one, once (when its column list differs). One ALTER, so the
+// foreign key on the first column always has an index. Never takes the app down if it fails.
+function widen_unique_if_needed($pdo, $table, $index, $columns) {
+    try {
+        $q = $pdo->prepare("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?");
+        $q->execute([$table, $index]);
+        $have = (string)$q->fetchColumn();
+        if ($have === implode(',', $columns)) return;
+        $cols = '`' . implode('`,`', $columns) . '`';
+        $pdo->exec("ALTER TABLE `$table` " . ($have !== '' ? "DROP INDEX `$index`, " : '') . "ADD UNIQUE KEY `$index` ($cols)");
+    } catch (Throwable $e) {
+        error_log("migration $table.$index: " . $e->getMessage());
+    }
 }
 
 // ALTER only when the column isn't there yet; never take the app down if it fails.
