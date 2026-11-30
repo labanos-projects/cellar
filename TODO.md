@@ -47,6 +47,14 @@
 - [ ] Weekly scheduled refresh of watched wines (GitHub Actions cron → PHP endpoint) + alert when at/below target
 - [ ] Price chart over time on the wine page
 
+## Friends / sign-up
+- [x] "Request access" on the login screen → confirm email → approve/reject mail to labanos@gmail.com → welcome mail
+- [x] `cellar_members` gate (friends can't log into investtracker), forgot/reset password (cellar-only)
+- [ ] Create a mailbox (e.g. noreply@labanos.dk) at one.com + org secrets `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` (Peter)
+- [ ] Check SPF/DKIM for labanos.dk so the mails don't land in spam
+- [ ] Admin list of members/requests in the app (today: approve from the mail; disable via SQL)
+- [ ] investtracker: `portfolios.php` GET lists every user's portfolios without auth/user filter (out of scope here)
+
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)
 - [ ] Camera plugin for label photos, Preferences plugin for the session

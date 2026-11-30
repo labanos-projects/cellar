@@ -195,6 +195,63 @@ function run_migrations($pdo) {
         CONSTRAINT fk_watch_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // ── Access (sign-up, approval, password reset) ───────────────────────────
+    // Who may use the cellar. A `users` row alone is not enough: the shared table
+    // also serves investtracker. People who sign up here get a `users` row with an
+    // unusable password_hash (so it opens nothing else) and their real password in
+    // cellar_members.password_hash. NULL there = use users.password_hash (accounts
+    // that existed before sign-up, e.g. Peter's).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_members (
+        user_id        INT PRIMARY KEY,
+        status         ENUM('active','disabled') NOT NULL DEFAULT 'active',
+        is_admin       TINYINT(1) NOT NULL DEFAULT 0,
+        password_hash  VARCHAR(255) NULL COMMENT 'cellar-only password; NULL = users.password_hash',
+        created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Access requests from the login screen. Kept after the decision as a log.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_signups (
+        id             INT AUTO_INCREMENT PRIMARY KEY,
+        name           VARCHAR(100) NOT NULL,
+        email          VARCHAR(200) NOT NULL,
+        password_hash  VARCHAR(255) NOT NULL,
+        note           VARCHAR(500) NULL,
+        status         ENUM('unconfirmed','pending','approved','rejected') NOT NULL DEFAULT 'unconfirmed',
+        ip             VARCHAR(45) NULL,
+        user_id        INT NULL COMMENT 'set on approval',
+        created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        confirmed_at   DATETIME NULL,
+        decided_at     DATETIME NULL,
+        KEY idx_signup_email (email),
+        KEY idx_signup_ip (ip, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // One-time links sent by mail. Only a SHA-256 of the token is stored.
+    //   confirm → ref_id = cellar_signups.id (24 h)   approve → cellar_signups.id (14 days)
+    //   reset   → ref_id = users.id (1 h)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_tokens (
+        token_hash  CHAR(64) PRIMARY KEY,
+        purpose     ENUM('confirm','approve','reset') NOT NULL,
+        ref_id      INT NOT NULL,
+        created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at  DATETIME NOT NULL,
+        used_at     DATETIME NULL,
+        KEY idx_token_ref (purpose, ref_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // First run only: everyone who already uses the cellar keeps access, and the
+    // owner's account becomes admin. Never runs again once a member exists.
+    if ((int)$pdo->query("SELECT COUNT(*) FROM cellar_members")->fetchColumn() === 0) {
+        $pdo->exec("INSERT IGNORE INTO cellar_members (user_id, status)
+                    SELECT user_id, 'active' FROM cellar_sessions
+                    UNION SELECT user_id, 'active' FROM cellar_bottles
+                    UNION SELECT user_id, 'active' FROM cellar_watchlist");
+        $pdo->prepare("INSERT INTO cellar_members (user_id, status, is_admin)
+                       SELECT id, 'active', 1 FROM users WHERE email = ?
+                       ON DUPLICATE KEY UPDATE is_admin = 1")->execute([CELLAR_ADMIN_EMAIL]);
+    }
+
     // ── Later changes (guarded, idempotent) ───────────────────────────────
     // Where a linked label picture came from (shop or producer page). NULL = your own photo.
     add_column_if_missing($pdo, 'cellar_vintages', 'label_image_credit', 'VARCHAR(500) NULL AFTER label_image_url');
