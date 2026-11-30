@@ -67,7 +67,8 @@ $intro = $audio
 $prompt = $intro
     . "Turn what they said into one or more actions, in the order said:\n"
     . "- add: they bought / got bottles to put in the cellar. Fill text with the words describing that bottle and purchase "
-    . "(producer, wine, vintage, quantity, price, shop), cleaned up, so a separate lookup can identify the wine. Also fill qty if said.\n"
+    . "(producer, wine, vintage, quantity, price, shop), cleaned up, so a separate lookup can identify the wine. Keep the number "
+    . "of bottles in text too (e.g. \"6 Brangero Monvigliero 2019, 1200 kr for all\"), and also fill qty if said.\n"
     . "- remove: they drank, opened, gave away, sold or broke bottles. status = consumed (drank/opened), gifted, sold or lost. "
     . "note = anything else said about the occasion or how it tasted, in their language (empty if nothing).\n"
     . "- find: a question about what they have, e.g. a wine, a region, what to drink soon, what is past its window.\n"
