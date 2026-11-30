@@ -38,6 +38,16 @@ Catalogue (shared metadata, any logged-in user can add/edit):
 - `cellar_vintages` — wine × year. `vintage = 0` means NV. Drinking window
   (`drink_from/until`, `peak_from/until`, `window_source`), `lwin11`, label image
 - `cellar_market_prices` — price development per vintage+size+source+date (for importers)
+- **Whisky** (`kind='spirit'`, `style='whisky'`, UI behind the `whisky` flag): producer = **distillery**,
+  `cellar_wines` = the **expression** (+ `spirit_type`, `bottler` — NULL = the distillery's own bottling),
+  `cellar_vintages` = one **release/bottling**: `vintage` = distilled year (0 = unknown), `bottled_year`,
+  `age_years` (NULL = NAS), `alcohol_pct`, `cask`, `cask_no`, `edition` (series, e.g. Springbank Society).
+  Releases can share a distilled year (22 yo and 23 yo from 1994), so the unique key is
+  `(wine_id, vintage, release_key)`; `release_key()` in catalog_lib.php = bottled|age|ABV|cask no. for spirits,
+  `''` for wines (unchanged behaviour). `ensure_vintage()` picks the release from those fields;
+  `refresh_release_key()` keeps it in step after edits (409 on a clash, the edit is rolled back).
+  No drinking window for whisky; the list shows age (else distilled year, else NAS), bottler, region, ABV, cask.
+  Bottling page: "About this bottling" + Edit sheet (`views/release.js`); Add: pick a known bottling or "Another bottling".
 
 User data (owned by `users.id`, always filtered by the session user):
 - `cellar_locations` — fridge, rack, off-site storage. **Parked (2026-11-30):** Peter treats the cellar as
