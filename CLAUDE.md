@@ -77,11 +77,27 @@ Auth:
   nothing else breaks. Local testing: `/tmp/e2e/smtp_mock.py`-style catcher with `SMTP_SECURE=none`.
 - Every other endpoint calls `require_user($pdo)`; only `account.php` is public.
 
+## Feature flags
+- New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
+  half-built work (first flag: `whisky`, off). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
+  `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
+- Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
+  override; else the rollout.
+- PHP: `feature_on($pdo, $user, 'key')`, `require_feature(...)` (404). App: `has('key')` from `src/features.js`.
+  `auth.php` returns `features` (keys that are on) + `is_admin`; the app keeps them in the session and refreshes
+  on start and when it comes back to the foreground (≤ every 5 min).
+- The app sends `X-App-Version` = `app/package.json` version (Vite define `__APP_VERSION__`). **Bump it** when a
+  release needs a flag gated by version (matters once App Store builds exist; the web app is always current).
+- Switch flags in the app: **More → Features** (admins only) or `features.php`. Gate the UI *and* any new
+  write paths; additive DB columns can ship ungated. Retire a flag by making the code unconditional and
+  deleting the key from `FEATURES`.
+
 Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; later
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -134,7 +150,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
 
 ## Navigation & watchlist
-- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk and log out).
+- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk, Features for admins, app version and log out).
 - Watch from the wine page (☆ Watch, this vintage or any vintage), from the scan/look-up confirm screen
   ("Watch instead"), or from the Watchlist's + (look-up in watch mode: `lookUp(text, { watch: true })`).
 - **Manual refresh only** for now: "Check prices" runs `watchlist.php?action=check` one entry at a time
