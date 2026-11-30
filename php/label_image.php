@@ -17,7 +17,8 @@ $d = body();
 $vid = (int)($d['vintage_id'] ?? 0);
 $known = [];
 if ($vid) {
-    $s = $pdo->prepare("SELECT v.vintage, w.name, w.appellation, w.region, w.country, p.name AS producer
+    $s = $pdo->prepare("SELECT v.vintage, v.bottled_year, v.age_years, v.alcohol_pct, v.cask, v.cask_no, v.edition,
+                               w.name, w.kind, w.style, w.spirit_type, w.bottler, w.appellation, w.region, w.country, p.name AS producer
                         FROM cellar_vintages v JOIN cellar_wines w ON w.id = v.wine_id JOIN cellar_producers p ON p.id = w.producer_id
                         WHERE v.id = ?");
     $s->execute([$vid]);
@@ -39,8 +40,20 @@ if ($vid) {
 // links in the grounding metadata) are kept as a fallback: they are real pages by definition.
 function ask_pages($w, $round) {
     $wine = trim("{$w['producer']} {$w['name']}") . ((int)$w['vintage'] ? " {$w['vintage']}" : '');
-    $where = implode(', ', array_filter([$w['appellation'], $w['region'], $w['country']]));
-    $prompt = $round === 1
+    $where = implode(', ', array_filter([$w['appellation'] ?? '', $w['region'] ?? '', $w['country'] ?? '']));
+    $prompt = is_spirit($w) ? ($round === 1
+        ? "Find web pages that show a photo of this whisky bottle:\n" . spirit_details($w) . "\n"
+          . "First the official product page of " . (!empty($w['bottler']) ? "the bottler ({$w['bottler']})" : "the distillery") . " for this bottling, "
+          . "then up to 3 whisky shop or auction lot pages for exactly this bottling (same name, age and strength; a different bottled "
+          . "year is fine for the picture; prefer Danish, EU and UK shops). Only real product pages you found in the search, not search "
+          . "results, lists, reviews or articles. "
+          . "Answer only with JSON: {\"pages\":[{\"url\":\"\",\"kind\":\"producer\"}]} where kind is producer (distillery or bottler) or shop."
+        : "Which online whisky shops or whisky auction sites have a product page for \"" . spirit_name($w) . "\""
+          . ((float)($w['alcohol_pct'] ?? 0) ? ' at ' . (float)$w['alcohol_pct'] . '% ABV' : '') . "? "
+          . "Give the exact page URL in up to 5 shops (Danish, Swedish, German, Dutch, UK or US are all fine), plus the distillery's or "
+          . "bottler's own page if it has one. Copy the URLs exactly as found in the search. "
+          . "Answer only with JSON: {\"pages\":[{\"url\":\"\",\"kind\":\"shop\"}]} where kind is producer or shop.")
+      : ($round === 1
         ? "Find web pages that show a photo of this bottle: $wine" . ($where ? " ($where)" : '') . ".\n"
           . "First the producer's own product page for this wine (on the producer's official website), then up to 3 wine shop "
           . "product pages for exactly this wine (any vintage is fine for the picture; prefer Danish and EU shops). "
@@ -49,7 +62,7 @@ function ask_pages($w, $round) {
         : "Which online wine shops sell \"" . trim("{$w['producer']} {$w['name']}") . "\"" . ($where ? " ($where)" : '') . "? Any vintage. "
           . "Give the exact product page URL in up to 5 shops (Danish, Swedish, German, Italian, UK or US shops are all fine), "
           . "plus the producer's own page for the wine if it has one. Copy the URLs exactly as found in the search. "
-          . "Answer only with JSON: {\"pages\":[{\"url\":\"\",\"kind\":\"shop\"}]} where kind is producer or shop.";
+          . "Answer only with JSON: {\"pages\":[{\"url\":\"\",\"kind\":\"shop\"}]} where kind is producer or shop.");
     $schema = ['type' => 'object', 'properties' => ['pages' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
         'url' => ['type' => 'string'], 'kind' => ['type' => 'string', 'enum' => ['producer', 'shop']],
     ], 'required' => ['url', 'kind']]]], 'required' => ['pages']];
@@ -64,14 +77,14 @@ function ask_pages($w, $round) {
     foreach (array_slice((array)($data['pages'] ?? []), 0, 6) as $p) {
         $u = trim((string)($p['url'] ?? ''));
         if (!preg_match('#^https?://#i', $u) || !host_seen($u, $seen)) continue;
-        $named[] = ['url' => $u, 'kind' => page_kind($u, $w['producer'], ($p['kind'] ?? '') === 'producer' ? 'producer' : 'shop')];
+        $named[] = ['url' => $u, 'kind' => page_kind($u, ($w['bottler'] ?? '') ?: $w['producer'], ($p['kind'] ?? '') === 'producer' ? 'producer' : 'shop')];
     }
     $visited = [];
     foreach ($res['candidates'][0]['groundingMetadata']['groundingChunks'] ?? [] as $ch) {
         $u = (string)($ch['web']['uri'] ?? '');
         $title = strtolower(preg_replace('/^www\./', '', trim((string)($ch['web']['title'] ?? ''))));
         if (!preg_match('#^https?://#i', $u)) continue;
-        $visited[] = ['url' => $u, 'kind' => page_kind('https://' . $title . '/', $w['producer'], 'shop'), 'host' => $title];
+        $visited[] = ['url' => $u, 'kind' => page_kind('https://' . $title . '/', ($w['bottler'] ?? '') ?: $w['producer'], 'shop'), 'host' => $title];
     }
     return [$named, array_slice($visited, 0, 6)];
 }
@@ -79,7 +92,7 @@ function ask_pages($w, $round) {
 // A page on the producer's own site counts as a producer page, whatever the model called it.
 function page_kind($url, $producer, $fallback) {
     $flat = fn($s) => preg_replace('/[^a-z0-9]/', '', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s));
-    $name = $flat(preg_replace('/\b(azienda agricola|az\.? agr\.?|cantina|cantine|tenuta|ch[aâ]teau|domaine|bodegas?|weingut|cascina|fattoria)\b/iu', '', $producer));
+    $name = $flat(preg_replace('/\b(azienda agricola|az\.? agr\.?|cantina|cantine|tenuta|ch[aâ]teau|domaine|bodegas?|weingut|cascina|fattoria|distillery|distilleri|destilleri)\b/iu', '', $producer));
     $host = $flat(preg_replace('/\.[a-z]+$/', '', host_of($url)));
     return strlen($name) >= 4 && $host !== '' && strpos($host, $name) !== false ? 'producer' : $fallback;
 }
