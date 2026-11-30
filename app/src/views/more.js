@@ -4,7 +4,6 @@ import { api, session } from '../api.js';
 // "More" tab: the screens you don't need every day, plus the account.
 const ITEMS = [
   ['#/history', 'Drunk', 'Bottles you’ve taken out, by month'],
-  ['#/places', 'Places', 'Fridges, racks and off-site storage'],
 ];
 
 export function moreView(root) {

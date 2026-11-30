@@ -76,8 +76,4 @@ export const api = {
   unwatch: (id) => call('DELETE', 'watchlist.php', { query: { id } }),
   checkWatch: (id, force) => call('POST', 'watchlist.php', { query: { action: 'check' }, body: { id, force: force ? 1 : 0 } }),
 
-  locations: () => call('GET', 'locations.php'),
-  createLocation: (b) => call('POST', 'locations.php', { body: b }),
-  updateLocation: (id, b) => call('PUT', 'locations.php', { query: { id }, body: b }),
-  deleteLocation: (id) => call('DELETE', 'locations.php', { query: { id } }),
 };

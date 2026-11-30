@@ -104,7 +104,6 @@ function newWineStep(root, guess = '') {
 }
 
 async function bottleStep(root, wine, presetYear) {
-  const locations = await api.locations();
   const err = h('p', { class: 'form-error', role: 'alert' });
   const thisYear = new Date().getFullYear();
   const field = (label, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label), input);
@@ -124,9 +123,6 @@ async function bottleStep(root, wine, presetYear) {
     h('button', { type: 'button', class: 'link', onclick: () => setQty(12) }, '12'));
 
   const size = h('select', {}, SIZES.map(([ml, label]) => h('option', { value: ml, selected: ml === (wine.style === 'whisky' ? 700 : 750) }, label)));
-  const loc = h('select', {}, h('option', { value: '' }, locations.length ? 'Choose a place' : 'No places yet'),
-    locations.map((l, idx) => h('option', { value: l.id, selected: locations.length === 1 && idx === 0 }, l.name)));
-  const position = h('input', { placeholder: 'e.g. rack B, row 3' });
   const currency = h('select', {}, ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c }, c)));
   const price = purchasePrice(() => qtyVal, currency);
   const vendor = h('input', { placeholder: 'Where you bought it', autocomplete: 'off' });
@@ -139,7 +135,7 @@ async function bottleStep(root, wine, presetYear) {
     try {
       const res = await api.addBottles({
         wine_id: wine.id, vintage: nv.checked ? 0 : Number(year.value), qty: qtyVal, size_ml: Number(size.value),
-        location_id: loc.value || null, position: position.value, purchase_price: price.perBottle(),
+        purchase_price: price.perBottle(),
         purchase_currency: currency.value, vendor: vendor.value, purchase_date: date.value || null, notes: notes.value,
       });
       toast(`Added ${qtyVal} bottle${qtyVal === 1 ? '' : 's'}.`);
@@ -155,8 +151,6 @@ async function bottleStep(root, wine, presetYear) {
       h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
     h('div', { class: 'field' }, h('span', {}, 'How many'), qty),
     field('Size', size),
-    h('div', { class: 'grid-2' }, field('Place', loc), field('Spot', position)),
-    !locations.length ? h('p', { class: 'hint' }, 'Tip: add your fridge or racks under Places to track where bottles are.') : null,
     h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
     h('div', { class: 'grid-2' }, field('Bought from', vendor), field('Date', date)),
     field('Notes', notes),

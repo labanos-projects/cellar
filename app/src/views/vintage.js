@@ -12,15 +12,13 @@ const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', los
 
 export async function vintageView(root, id) {
   const v = await api.vintage(id);
-  const [wine, bottles, gone, locations, watched] = await Promise.all([
+  const [wine, bottles, gone, watched] = await Promise.all([
     api.wine(v.wine_id),
     api.bottles({ vintage_id: id }),
     api.bottles({ vintage_id: id, status: 'removed' }),
-    api.locations(),
     api.watchlist().catch(() => []),
   ]);
   const reload = () => vintageView(root, id);
-  const locName = (lid) => locations.find((l) => String(l.id) === String(lid))?.name;
 
   const removeSheet = (ids) => {
     const note = h('textarea', { rows: 3, placeholder: 'Occasion, who you shared it with, how it tasted…' });
@@ -51,19 +49,6 @@ export async function vintageView(root, id) {
         for (const i of box.querySelectorAll('input')) body[i.name] = i.value ? Number(i.value) : null;
         await api.updateVintage(id, body);
         toast('Drinking window saved.');
-        reload();
-      } });
-  };
-
-  const moveSheet = (b) => {
-    const sel = h('select', {}, h('option', { value: '' }, 'No place'),
-      locations.map((l) => h('option', { value: l.id, selected: String(l.id) === String(b.location_id) }, l.name)));
-    const pos = h('input', { type: 'text', value: b.position || '', placeholder: 'e.g. rack B, row 3' });
-    sheet('Move bottle', [h('label', { class: 'field' }, h('span', {}, 'Place'), sel),
-      h('label', { class: 'field' }, h('span', {}, 'Spot'), pos)],
-      { confirm: 'Move', onConfirm: async () => {
-        await api.updateBottle(b.id, { location_id: sel.value || null, position: pos.value });
-        toast('Bottle moved.');
         reload();
       } });
   };
@@ -151,11 +136,10 @@ export async function vintageView(root, id) {
       bottles.length
         ? [h('ul', { class: 'bottles' }, groupBottles(bottles).map((g) => { const b = g[0]; return h('li', { class: 'bottle' },
             h('div', { class: 'bottle-main' },
-              h('span', {}, [locName(b.location_id) || 'No place', b.position].filter(Boolean).join(', '),
-                g.length > 1 ? h('span', { class: 'bottle-count' }, ` × ${g.length}`) : null),
-              h('small', {}, [sizeLabel(Number(b.size_ml)), money(b.purchase_price, b.purchase_currency), b.vendor,
-                b.purchase_date && `bought ${b.purchase_date}`].filter(Boolean).join(', '))),
-            h('button', { class: 'link', onclick: () => moveSheet(b) }, g.length > 1 ? 'Move one' : 'Move'),
+              h('span', {}, g.length > 1 ? `${g.length} bottles` : '1 bottle',
+                sizeLabel(Number(b.size_ml)) ? `, ${sizeLabel(Number(b.size_ml))}` : ''),
+              h('small', {}, [money(b.purchase_price, b.purchase_currency), b.vendor,
+                b.purchase_date && `bought ${b.purchase_date}`].filter(Boolean).join(', ') || 'No purchase details')),
             h('button', { class: 'btn btn-small', onclick: () => removeSheet([b.id]) }, 'Take out')); })),
           h('button', { class: 'btn btn-primary btn-wide', onclick: () => removeSheet([bottles[0].id]) }, 'Drink one')]
         : h('p', { class: 'empty-inline' }, 'None left.')),
@@ -168,11 +152,11 @@ export async function vintageView(root, id) {
   );
 }
 
-// Bottles bought together and stored together are shown as one line with a count.
+// Bottles bought together are shown as one line with a count.
 function groupBottles(bottles) {
   const groups = new Map();
   for (const b of bottles) {
-    const key = [b.location_id, b.position, b.size_ml, b.purchase_price, b.purchase_currency, b.vendor, b.purchase_date, b.notes].join('|');
+    const key = [b.size_ml, b.purchase_price, b.purchase_currency, b.vendor, b.purchase_date, b.notes].join('|');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(b);
   }

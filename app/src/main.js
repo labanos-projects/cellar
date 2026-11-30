@@ -7,7 +7,6 @@ import { cellarView } from './views/cellar.js';
 import { vintageView } from './views/vintage.js';
 import { addView } from './views/add.js';
 import { historyView } from './views/history.js';
-import { placesView } from './views/places.js';
 import { scanView } from './views/scan.js';
 import { watchlistView } from './views/watchlist.js';
 import { moreView } from './views/more.js';
@@ -22,7 +21,6 @@ const routes = [
   [/^\/watch$/, watchlistView, 'watch'],
   [/^\/more$/, moreView, 'more'],
   [/^\/history$/, historyView, 'more'],
-  [/^\/places$/, placesView, 'more'],
 ];
 
 const TABS = [
@@ -59,7 +57,7 @@ function render() {
   // The mic in the middle opens the voice assistant from any screen.
   const nav = h('nav', { class: 'tabs with-mic', 'aria-label': 'Main' },
     TABS.slice(0, 2).map(tabLink),
-    h('div', { class: 'tab-mic' }, h('button', { type: 'button', 'aria-label': 'Voice: add, drink, move or find',
+    h('div', { class: 'tab-mic' }, h('button', { type: 'button', 'aria-label': 'Voice: add, drink or find',
       onclick: () => openAssistant({ onChange: render }) }, micIcon())),
     TABS.slice(2).map(tabLink));
   mount(app, main, nav);
