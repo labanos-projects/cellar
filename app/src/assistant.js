@@ -76,7 +76,9 @@ export function openAssistant({ onChange } = {}) {
         h('div', { class: 'heard' },
           h('p', { class: 'said' }, `“${res.text}”`),
           h('button', { type: 'button', class: 'link', onclick: () => listen({ prefill: res.text }) }, 'Not quite? Edit')),
-        res.reply ? h('p', { class: 'reply' }, res.reply) : null,
+        // Add/remove cards already say what will happen, and nothing is done until one is confirmed —
+        // so only show the model's sentence when it is the answer (find) and can't read as "done".
+        res.reply && !res.actions.some((a) => a.type === 'add' || a.type === 'remove') ? h('p', { class: 'reply' }, res.reply) : null,
         res.actions.map((a) => actionCard(a, res)),
         h('div', { class: 'sheet-actions' },
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => listen() }, 'Say something else'),
