@@ -37,7 +37,7 @@ async function call(method, path, { query, body } = {}) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) {
-    if (res.status === 401 && path !== 'auth.php') onUnauthorized();
+    if (res.status === 401 && path !== 'auth.php' && path !== 'account.php') onUnauthorized();
     throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data);
   }
   return data;
@@ -47,6 +47,15 @@ export const api = {
   login: (email, password) => call('POST', 'auth.php', { body: { email, password } }),
   me: () => call('GET', 'auth.php'),
   logout: () => call('DELETE', 'auth.php'),
+
+  // Sign-up, approval and password reset (account.php — no session needed).
+  signup: (b) => call('POST', 'account.php', { body: { action: 'signup', ...b } }),
+  confirmEmail: (token) => call('POST', 'account.php', { body: { action: 'confirm', token } }),
+  decision: (t) => call('GET', 'account.php', { query: { action: 'decision', t } }),
+  decide: (token, decision) => call('POST', 'account.php', { body: { action: 'decide', token, decision } }),
+  forgot: (email) => call('POST', 'account.php', { body: { action: 'forgot', email } }),
+  checkReset: (t) => call('GET', 'account.php', { query: { action: 'reset', t } }),
+  resetPassword: (token, password) => call('POST', 'account.php', { body: { action: 'reset', token, password } }),
 
   cellar: (q = {}) => call('GET', 'bottles.php', { query: q }),
   bottles: (q = {}) => call('GET', 'bottles.php', { query: { view: 'list', ...q } }),

@@ -21,11 +21,15 @@ export function loginView({ onLogin }) {
   } },
     h('label', { class: 'field' }, h('span', {}, 'Email'), email),
     h('label', { class: 'field' }, h('span', {}, 'Password'), pass),
-    err, btn);
+    err, btn,
+    h('a', { class: 'link login-forgot', href: '#/forgot' }, 'Forgot password?'));
 
   return h('div', { class: 'login' },
     h('div', { class: 'login-mark' }, h('img', { src: './icon.svg', alt: '', width: 72, height: 72 })),
     h('h1', { class: 'login-title' }, 'Cellar'),
-    h('p', { class: 'login-sub' }, 'Log in with your labanos.dk account.'),
-    form);
+    h('p', { class: 'login-sub' }, 'Log in with your email and password.'),
+    form,
+    h('div', { class: 'login-alt' },
+      h('span', {}, 'New here?'),
+      h('a', { class: 'btn btn-wide', href: '#/signup' }, 'Request access')));
 }

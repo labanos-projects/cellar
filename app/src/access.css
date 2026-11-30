@@ -1,0 +1,10 @@
+/* ── Login extras + access pages (request access, confirm, approve, reset) ── */
+.login-forgot { justify-self: center; }
+.login-alt { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--rule); display: grid; justify-items: center; gap: 2px; color: var(--slate); font-size: .9rem; }
+.login-alt .btn { text-decoration: none; }
+.access-back { margin: 28px 0 0; text-align: center; }
+.access-text { margin: 0 0 12px; line-height: 1.5; }
+.access-card { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 8px; padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; }
+.access-card dt { color: var(--slate); font-size: .85rem; font-weight: 600; padding-top: 1px; }
+.access-card dd { margin: 0; overflow-wrap: anywhere; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
