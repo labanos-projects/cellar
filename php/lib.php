@@ -6,7 +6,7 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-App-Version');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') { http_response_code(204); exit; }
 
 // Access requests and admin mails go here (see account.php).
@@ -16,6 +16,7 @@ const SESSION_DAYS = 180;
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/db_migrate.php';
 run_migrations($pdo);
+require_once __DIR__ . '/feature_lib.php';
 
 function fail($code, $msg) {
     http_response_code($code);

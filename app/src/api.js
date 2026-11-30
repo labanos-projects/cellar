@@ -3,6 +3,7 @@
 // Override at build time with VITE_API_BASE (used for local testing).
 const BASE = (import.meta.env.VITE_API_BASE || 'https://labanos.dk/cellar').replace(/\/$/, '');
 const KEY = 'cellar_session';
+export const APP_VERSION = __APP_VERSION__;
 
 export const session = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } },
@@ -24,7 +25,7 @@ async function call(method, path, { query, body } = {}) {
   // PUT/DELETE travel as POST + _method, which works on every shared host.
   let realMethod = method;
   if (method === 'PUT' || method === 'DELETE') { url.searchParams.set('_method', method); realMethod = 'POST'; }
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', 'X-App-Version': APP_VERSION };
   const token = session.get()?.token;
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -84,5 +85,10 @@ export const api = {
   updateWatch: (id, b) => call('PUT', 'watchlist.php', { query: { id }, body: b }),
   unwatch: (id) => call('DELETE', 'watchlist.php', { query: { id } }),
   checkWatch: (id, force) => call('POST', 'watchlist.php', { query: { action: 'check' }, body: { id, force: force ? 1 : 0 } }),
+
+  // Feature flags admin (admins only).
+  features: () => call('GET', 'features.php'),
+  setRollout: (key, b) => call('PUT', 'features.php', { query: { key }, body: b }),
+  setFeatureUser: (key, user_id, enabled) => call('POST', 'features.php', { body: { key, user_id, enabled } }),
 
 };

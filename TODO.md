@@ -55,6 +55,10 @@
 - [ ] Admin list of members/requests in the app (today: approve from the mail; disable via SQL)
 - [ ] investtracker: `portfolios.php` GET lists every user's portfolios without auth/user filter (out of scope here)
 
+## Feature flags
+- [x] Flags per user / admins / everyone + min app version; More → Features admin screen; `X-App-Version` header
+- [ ] Whisky support behind `whisky` (distillery, age statement, cask, ABV, bottler/independent, batch …)
+
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)
 - [ ] Camera plugin for label photos, Preferences plugin for the session

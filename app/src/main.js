@@ -10,6 +10,8 @@ import { historyView } from './views/history.js';
 import { scanView } from './views/scan.js';
 import { watchlistView } from './views/watchlist.js';
 import { moreView } from './views/more.js';
+import { featuresView } from './views/features.js';
+import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
 import { openAssistant, micIcon } from './assistant.js';
@@ -23,6 +25,7 @@ const routes = [
   [/^\/watch$/, watchlistView, 'watch'],
   [/^\/more$/, moreView, 'more'],
   [/^\/history$/, historyView, 'more'],
+  [/^\/features$/, featuresView, 'more'],
 ];
 
 const TABS = [
@@ -62,6 +65,8 @@ function render() {
     return;
   }
   if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { go('/'); render(); } })); return; }
+  // Just logged in (or an older session): fetch flags + admin status, redraw when they arrive.
+  if (!Array.isArray(session.get().features)) refreshFeatures(render, { force: true });
   const path = location.hash.replace(/^#/, '') || '/';
   let view = cellarView, params = [], tab = 'cellar';
   for (const [re, v, t] of routes) {
@@ -88,3 +93,7 @@ function render() {
 
 window.addEventListener('hashchange', render);
 render();
+
+// Pick up feature flags switched on since last time: now, and when the app comes back.
+refreshFeatures(render, { force: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshFeatures(render); });
