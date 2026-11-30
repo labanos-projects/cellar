@@ -3,7 +3,7 @@ Options -Indexes
 <IfModule mod_headers.c>
     Header always set Access-Control-Allow-Origin "*"
     Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
-    Header always set Access-Control-Allow-Headers "Content-Type, Authorization"
+    Header always set Access-Control-Allow-Headers "Content-Type, Authorization, X-App-Version"
 </IfModule>
 
 # Make sure the Authorization header reaches PHP (some CGI/FastCGI setups strip it)
@@ -15,6 +15,6 @@ Options -Indexes
 RedirectMatch 302 ^/cellar/?$ /cellar/app/
 
 # Never serve the helper libraries directly
-<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib|price_lib|mail_lib|mail_config)\.php$">
+<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib|price_lib|mail_lib|mail_config|feature_lib)\.php$">
     Require all denied
 </FilesMatch>
