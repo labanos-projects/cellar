@@ -5,7 +5,8 @@
 //   → {text: what was heard, reply, actions: [
 //        {type:'add',    text, qty, ...}                               → app hands `text` to the online lookup
 //        {type:'remove', candidates:[{vintage_id,…,in_cellar}], qty, status, note}
-//        {type:'find',   candidates:[…]}                               → read-only list
+//        {type:'find',   candidates:[…], query}                        → read-only list; `query` (the wine asked
+//                                                                         about) lets the app offer an online search
 //        {type:'unknown'} ]}
 // Nothing is written here. Gemini sees a compact list of the user's own cellar (vintage ids,
 // names, counts, drinking windows) so "the Barolo" can be resolved to real bottles;
@@ -71,13 +72,17 @@ $prompt = $intro
     . "of bottles in text too (e.g. \"6 Brangero Monvigliero 2019, 1200 kr for all\"), and also fill qty if said.\n"
     . "- remove: they drank, opened, gave away, sold or broke bottles. status = consumed (drank/opened), gifted, sold or lost. "
     . "note = anything else said about the occasion or how it tasted, in their language (empty if nothing).\n"
-    . "- find: a question about what they have, e.g. a wine, a region, what to drink soon, what is past its window.\n"
+    . "- find: a question about what they have, e.g. a wine, a region, what to drink soon, what is past its window — "
+    . "or asking to look up / search for a wine online. If it is about a specific wine (or producer), fill text with that "
+    . "wine as it would be searched for (producer, wine, vintage, e.g. \"Louis Roederer Cristal 2015\"); empty for general "
+    . "questions like what to drink soon. The app checks the cellar first and then offers an online search for that text.\n"
     . "- unknown: none of the above.\n"
     . "For remove and find, set vintage_ids to the ids (numbers only, from the cellar list below) that match what "
     . "they mean, best match first; several if it's ambiguous (e.g. two vintages of the same wine and no year said), or all "
     . "matches for find. Never use ids that are not in the list; leave it empty if nothing matches. qty = number of bottles "
     . "(1 if not said, 0 for find). reply = one short sentence in the user's language summarising what you understood "
-    . "(for find: the answer, e.g. how many they have). Nothing has been changed yet: the user reviews and confirms each "
+    . "(for find: the answer from the cellar, e.g. how many they have; if it isn't there, say so — the user can search "
+    . "online with one tap, so never say you can't search the web). Nothing has been changed yet: the user reviews and confirms each "
     . "add/remove afterwards, so never say it is done (no \"Added…\", \"Marked…\", \"Tilføjet…\"); phrase it as what you "
     . "understood, e.g. \"6 bottles of Produttori del Barbaresco 2021 to add.\"\n\n"
     . "Cellar (id: wine vintage | style, origin | bottles, drinking window):\n"
@@ -90,7 +95,7 @@ $schema = [
         'reply' => ['type' => 'string'],
         'actions' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
             'type'        => ['type' => 'string', 'enum' => ['add', 'remove', 'find', 'unknown']],
-            'text'        => ['type' => 'string', 'description' => 'add: the words describing the bottle and purchase'],
+            'text'        => ['type' => 'string', 'description' => 'add: the words describing the bottle and purchase; find: the wine asked about, empty for general questions'],
             'vintage_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
             'qty'         => ['type' => 'integer'],
             'status'      => ['type' => 'string', 'enum' => ['consumed', 'gifted', 'sold', 'lost', '']],
@@ -127,6 +132,7 @@ foreach (array_slice((array)($data['actions'] ?? []), 0, 6) as $a) {
         $out['qty'] = $qty;
     } elseif ($type === 'find') {
         $out['candidates'] = array_map($card, array_slice($ids, 0, 40));
+        $out['query'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 200);
     } elseif ($type === 'remove') {
         $out['candidates'] = array_map($card, array_slice($ids, 0, 6));
         $out['qty'] = max(1, $qty);

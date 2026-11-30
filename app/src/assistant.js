@@ -110,15 +110,19 @@ export function openAssistant({ onChange } = {}) {
       h('button', { type: 'button', class: 'btn btn-primary btn-wide', onclick: () => { close(); lookUp(a.text, { qty: a.qty }); } }, 'Look it up and review'));
   }
 
+  // Cellar first; if they asked about a specific wine, the online lookup is one tap away.
   function findCard(a) {
-    if (!a.candidates.length) return h('div', { class: 'card' }, h('p', {}, 'Nothing in your cellar matches.'));
+    const online = a.query ? h('button', { type: 'button', class: `btn ${a.candidates.length ? 'btn-ghost' : 'btn-primary'} btn-wide`,
+      onclick: () => { close(); lookUp(a.query, { browse: true }); } }, `Search online for “${a.query}”`) : null;
+    if (!a.candidates.length) return h('div', { class: 'card' }, h('p', {}, 'Nothing in your cellar matches.'), online);
     return h('div', { class: 'card card-find' },
       h('p', { class: 'card-kind' }, `${a.candidates.length} in your cellar`),
       h('div', { class: 'list' }, a.candidates.map((c) => h('a', { class: 'wine-row', href: `#/v/${c.vintage_id}`, onclick: close },
         capsule(c.style),
         h('div', { class: 'wine-main' }, h('span', { class: 'producer' }, c.producer_name), h('span', { class: 'wine-name' }, c.wine_name),
           h('span', { class: 'meta' }, origin(c)), windowBand(c)),
-        h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, vintageLabel(c.vintage)), h('span', { class: 'count' }, `× ${c.in_cellar}`))))));
+        h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, vintageLabel(c.vintage)), h('span', { class: 'count' }, `× ${c.in_cellar}`))))),
+      online);
   }
 
   // Take out: pick the wine if ambiguous, adjust, confirm.

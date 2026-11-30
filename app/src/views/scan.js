@@ -18,14 +18,17 @@ let sessionCount = 0;
 // Search/voice hand-off from the Add screen: the text is looked up online and lands
 // in the same confirm screen as a label photo.
 // { watch: true } opens it for the watchlist instead of the cellar.
+// { browse: true } is "just looking it up" (voice find → search online): the details first, buying fields
+// hidden until you tap Add to cellar, Watch as the other option.
 // { qty } is what the voice assistant already understood; it's used when the lookup doesn't
 // pick a quantity out of the text again (the voice step often keeps the number apart from the words).
 let pending = null;
-export function lookUp(text, { watch = false, qty = 0 } = {}) { pending = { text, watch, qty }; go('/scan'); }
+export function lookUp(text, { watch = false, browse = false, qty = 0 } = {}) { pending = { text, watch, browse, qty }; go('/scan'); }
 
 export async function scanView(root) {
   const byText = pending?.text || null;
   const watchMode = !!pending?.watch;
+  const browseMode = !watchMode && !!pending?.browse;
   const hintQty = Number(pending?.qty) || 0;
   pending = null;
 
@@ -40,7 +43,7 @@ export async function scanView(root) {
 
   const header = () => h('header', { class: 'top top-back' },
     h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': 'Back' }, '‹'),
-    h('div', {}, h('h1', { class: 'title' }, watchMode ? 'Watch a wine' : byText ? 'Look up a wine' : 'Scan labels'),
+    h('div', {}, h('h1', { class: 'title' }, watchMode ? 'Watch a wine' : browseMode ? 'Found online' : byText ? 'Look up a wine' : 'Scan labels'),
       h('p', { class: 'subtitle' }, sessionCount ? `${sessionCount} added this session` : byText ? 'Found with Google search.' : 'Photograph the front label, straight on.')));
 
   const shootButtons = (primaryLabel = 'Take photo') => h('div', { class: 'shoot' },
@@ -221,7 +224,7 @@ export async function scanView(root) {
         if (Object.keys(patch).length) await api.updateVintage(vintageId, patch);
     }
 
-    // In watch mode the bottle fields are hidden; the first tap on "Add to cellar instead" shows them.
+    // In watch and browse mode the bottle fields are hidden; the first tap on "Add to cellar (instead)" shows them.
     const btn = h('button', { class: `btn ${watchMode ? 'btn-ghost' : 'btn-primary'} btn-wide`, type: 'submit', onclick: (e) => {
       const box = form.querySelector('.buy-box');
       if (!box?.hidden) return;
@@ -243,7 +246,7 @@ export async function scanView(root) {
         watchSheet({ wineId, name: wineName, vintageId: vt.id, vintage, onDone: () => go('/watch') });
       } catch (ex) { err.textContent = ex.message; }
       finally { watchBtn.disabled = false; }
-    } }, watchMode ? 'Add to watchlist' : 'Watch instead');
+    } }, watchMode ? 'Add to watchlist' : browseMode ? 'Watch it' : 'Watch instead');
     const form = h('form', { class: 'form', onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
       try {
@@ -275,7 +278,7 @@ export async function scanView(root) {
       h('div', { class: 'field' }, h('span', {}, 'Which wine is this?'), picks),
       newFields,
       h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
-      h('div', { class: 'form buy-box', hidden: watchMode },
+      h('div', { class: 'form buy-box', hidden: watchMode || browseMode },
         h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
         field('Size', size),
         h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
