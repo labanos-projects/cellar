@@ -77,7 +77,9 @@ $prompt = $intro
     . "they mean, best match first; several if it's ambiguous (e.g. two vintages of the same wine and no year said), or all "
     . "matches for find. Never use ids that are not in the list; leave it empty if nothing matches. qty = number of bottles "
     . "(1 if not said, 0 for find). reply = one short sentence in the user's language summarising what you understood "
-    . "(for find: the answer, e.g. how many they have).\n\n"
+    . "(for find: the answer, e.g. how many they have). Nothing has been changed yet: the user reviews and confirms each "
+    . "add/remove afterwards, so never say it is done (no \"Added…\", \"Marked…\", \"Tilføjet…\"); phrase it as what you "
+    . "understood, e.g. \"6 bottles of Produttori del Barbaresco 2021 to add.\"\n\n"
     . "Cellar (id: wine vintage | style, origin | bottles, drinking window):\n"
     . ($lines ? implode("\n", $lines) : '(empty)');
 
