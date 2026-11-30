@@ -103,9 +103,9 @@ export function openAssistant({ onChange } = {}) {
 
   function addCard(a) {
     return h('div', { class: 'card' },
-      h('p', { class: 'card-kind' }, 'Add to cellar'),
+      h('p', { class: 'card-kind' }, a.qty > 1 ? `Add ${a.qty} bottles to cellar` : 'Add to cellar'),
       h('p', { class: 'card-what' }, a.text),
-      h('button', { type: 'button', class: 'btn btn-primary btn-wide', onclick: () => { close(); lookUp(a.text); } }, 'Look it up and review'));
+      h('button', { type: 'button', class: 'btn btn-primary btn-wide', onclick: () => { close(); lookUp(a.text, { qty: a.qty }); } }, 'Look it up and review'));
   }
 
   function findCard(a) {

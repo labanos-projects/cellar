@@ -18,12 +18,15 @@ let sessionCount = 0;
 // Search/voice hand-off from the Add screen: the text is looked up online and lands
 // in the same confirm screen as a label photo.
 // { watch: true } opens it for the watchlist instead of the cellar.
+// { qty } is what the voice assistant already understood; it's used when the lookup doesn't
+// pick a quantity out of the text again (the voice step often keeps the number apart from the words).
 let pending = null;
-export function lookUp(text, { watch = false } = {}) { pending = { text, watch }; go('/scan'); }
+export function lookUp(text, { watch = false, qty = 0 } = {}) { pending = { text, watch, qty }; go('/scan'); }
 
 export async function scanView(root) {
   const byText = pending?.text || null;
   const watchMode = !!pending?.watch;
+  const hintQty = Number(pending?.qty) || 0;
   pending = null;
 
   // One pair of file inputs for the whole screen: camera and photo library.
@@ -145,7 +148,8 @@ export async function scanView(root) {
       ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c, selected: c === (said?.price && said.currency ? said.currency : (store.get(CUR_KEY) || 'DKK')) }, c)));
     const price = purchasePrice(() => qty, currency, { value: said?.price ?? '', total: said?.price_for === 'total' });
     const vendor = h('input', { placeholder: 'Optional', autocomplete: 'off', value: said?.vendor || '' });
-    if (said?.qty) setQty(said.qty);
+    const startQty = said?.qty || (said ? hintQty : 0);
+    if (startQty) setQty(startQty);
 
     // Searched or spoken (no photo): look for a picture of the bottle online while you check the rest.
     let found = null;
