@@ -11,7 +11,7 @@
 
 function run_migrations($pdo) {
 
-    // ── Auth ─────────────────────────────────────────────────────────────────────
+    // ── Auth ───────────────────────────────────────────────────────────────────
     // Logins use the shared `users` table (same email/password as investtracker),
     // but sessions live here so logging into the cellar doesn't rotate
     // users.api_token and log you out of investtracker. Only a SHA-256 of the
@@ -251,6 +251,25 @@ function run_migrations($pdo) {
                        SELECT id, 'active', 1 FROM users WHERE email = ?
                        ON DUPLICATE KEY UPDATE is_admin = 1")->execute([CELLAR_ADMIN_EMAIL]);
     }
+
+    // Feature flags (see feature_lib.php). The flag list lives in code (FEATURES);
+    // a row here only exists once a flag has been switched from its default (off).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_features (
+        feature_key      VARCHAR(50) PRIMARY KEY,
+        rollout          ENUM('off','admins','everyone') NOT NULL DEFAULT 'off',
+        min_app_version  VARCHAR(20) NULL COMMENT 'NULL = any app version',
+        updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Per-user override: wins over the rollout (enabled 1 = on, 0 = off for this user).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_feature_users (
+        feature_key  VARCHAR(50) NOT NULL,
+        user_id      INT NOT NULL,
+        enabled      TINYINT(1) NOT NULL,
+        updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (feature_key, user_id),
+        CONSTRAINT fk_featureuser_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
     // ── Later changes (guarded, idempotent) ───────────────────────────────
     // Where a linked label picture came from (shop or producer page). NULL = your own photo.
