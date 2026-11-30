@@ -1,6 +1,6 @@
 import { h, mount } from '../dom.js';
 import { api } from '../api.js';
-import { capsule, vintageLabel } from '../wine.js';
+import { capsule, vintageLabel, isSpirit, releaseLabel } from '../wine.js';
 import { backToMore } from './more.js';
 
 const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
@@ -21,7 +21,7 @@ export async function historyView(root) {
               h('span', { class: 'wine-name' }, b.wine_name),
               h('span', { class: 'meta' }, `${STATUS_TEXT[b.status] || b.status} ${String(b.removed_at).slice(8, 10).replace(/^0/, '')}.`,
                 b.removal_note ? h('span', { class: 'meta-note' }, b.removal_note) : null)),
-            h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, vintageLabel(b.vintage)))))]))
+            h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, isSpirit(b) ? releaseLabel(b) : vintageLabel(b.vintage)))))]))
       : h('div', { class: 'empty' }, h('p', {}, 'Nothing taken out yet.'), h('a', { class: 'btn', href: '#/' }, 'Go to the cellar')));
 }
 

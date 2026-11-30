@@ -1,0 +1,9 @@
+/* Whisky bits (release form, list rows, bottling page) */
+.meta-cask { font-size: .8rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.bottler { margin: 2px 0 0; color: var(--slate); font-size: .9rem; }
+.sheet-sub { font: 600 .95rem var(--serif); margin: 14px 0 6px; color: var(--slate); }
+.release-pick { display: grid; gap: 6px; }
+.release-opt { display: flex; justify-content: space-between; gap: 10px; text-align: left; width: 100%; padding: 10px 12px;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.release-opt.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.release-opt small { color: var(--slate); }
