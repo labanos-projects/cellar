@@ -78,6 +78,7 @@ function price_report($pdo, $vid, $size, $uid, $extra = []) {
 // Returns ['offers' => [['shop','price','currency','url','vintage']], 'dropped' => n, 'notes' => '']
 // or null when the answer couldn't be read. Offers on sites the search didn't visit are dropped.
 function find_offers($w, $vintage, $size) {
+    if (is_spirit($w) && $vintage !== null) return find_spirit_offers($w, $size);
     $any = $vintage === null;
     $label = trim("{$w['producer']} {$w['name']}");
     $wine = $any ? "$label (any vintage)" : $label . ($vintage ? " $vintage" : ' (non-vintage)');
@@ -113,6 +114,47 @@ function find_offers($w, $vintage, $size) {
         ],
         'required' => ['offers', 'notes'],
     ];
+    return checked_offers($prompt, $schema, $any, $vintage);
+}
+
+// Whisky: one exact bottling. Many are single casks or club/society bottlings that sold out long ago,
+// so recent auction results are allowed when no shop has it — named "… (auction)" so they stand out.
+function find_spirit_offers($w, $size) {
+    $sizeText = ($size >= 1000 ? ($size / 1000) . ' l' : ($size / 10) . ' cl');
+    $prompt = "Find current prices for this whisky bottling, bottle size $sizeText:\n" . spirit_details($w) . "\n\n"
+            . "Whisky releases differ by age, strength, bottled year, cask and bottler. Only include offers for exactly this bottling: "
+            . "same distillery and bottler, same name or series, same age, and the same strength (within 0.3% ABV) when it is known; "
+            . "where the shop shows a bottled year or cask number it must match too. A different age, strength or cask is a different "
+            . "whisky \u{2014} skip it. Search whisky shops: Danish shops first, then the rest of the EU and the UK, then elsewhere. "
+            . "If no shop sells it any more (common for single casks, society, club and distillery-only bottlings), give recent hammer "
+            . "prices for exactly this bottling from whisky auction sites instead (e.g. Whisky Auctioneer, Scotch Whisky Auctions, "
+            . "Whisky.Auction, Catawiki): put \" (auction)\" after the site name in shop and set in_stock to false. "
+            . "Skip whiskybase community values, other sizes (unless asked) and prices for several bottles unless you divide them. "
+            . "Give the price for one $sizeText bottle including VAT/fees as shown, in the site's currency, and the page URL. "
+            . "Up to 8 offers, cheapest first. If you can't find this exact bottling, return an empty list rather than a similar one. "
+            . "Answer only with JSON: {\"offers\":[{\"shop\":\"\",\"country\":\"\",\"price\":0,\"currency\":\"DKK\",\"url\":\"\",\"in_stock\":true}],\"notes\":\"\"}";
+    $item = [
+        'shop'     => ['type' => 'string', 'description' => 'Shop name; auction sites end with " (auction)"'],
+        'country'  => ['type' => 'string', 'description' => 'ISO country code of the shop, e.g. DK'],
+        'price'    => ['type' => 'number', 'description' => 'Price for one bottle incl. VAT'],
+        'currency' => ['type' => 'string', 'description' => 'ISO 4217 code, e.g. DKK, EUR, GBP'],
+        'url'      => ['type' => 'string', 'description' => 'Product or lot page URL'],
+        'in_stock' => ['type' => 'boolean'],
+    ];
+    $schema = [
+        'type' => 'object',
+        'properties' => [
+            'offers' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => $item, 'required' => array_keys($item)]],
+            'notes'  => ['type' => 'string', 'description' => 'One short sentence on anything uncertain; empty if nothing'],
+        ],
+        'required' => ['offers', 'notes'],
+    ];
+    return checked_offers($prompt, $schema, false, (int)($w['vintage'] ?? 0));
+}
+
+// Run the lookup and keep only sane offers on sites the search actually visited.
+function checked_offers($prompt, $schema, $any, $vintage) {
+    $year = (int)date('Y');
     [$data, $res] = gemini_json([['text' => $prompt]], $schema, [['google_search' => new stdClass()]]);
     if (!is_array($data)) return null;
 

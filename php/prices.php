@@ -15,7 +15,8 @@ $vid = (int)($d['vintage_id'] ?? 0);
 $size = (int)($d['size_ml'] ?? 750) ?: 750;
 if (!$vid) fail(400, 'vintage_id required');
 
-$s = $pdo->prepare("SELECT v.id, v.vintage, w.name, w.style, w.kind, w.country, w.region, w.appellation, w.classification,
+$s = $pdo->prepare("SELECT v.id, v.vintage, v.bottled_year, v.age_years, v.alcohol_pct, v.cask, v.cask_no, v.edition,
+                           w.name, w.style, w.kind, w.spirit_type, w.bottler, w.country, w.region, w.appellation, w.classification,
                            p.name AS producer
                     FROM cellar_vintages v JOIN cellar_wines w ON w.id = v.wine_id JOIN cellar_producers p ON p.id = w.producer_id
                     WHERE v.id = ?");
@@ -35,7 +36,7 @@ if (empty($d['force'])) {
 }
 @set_time_limit(100);
 
-$found = find_offers(['producer' => $v['producer'], 'name' => $v['name'], 'appellation' => $v['appellation'],
+$found = find_offers(is_spirit($v) ? $v : ['producer' => $v['producer'], 'name' => $v['name'], 'appellation' => $v['appellation'],
                      'region' => $v['region'], 'country' => $v['country']], (int)$v['vintage'], $size);
 if ($found === null) fail(502, 'Couldn’t read prices from the search — try again.');
 store_offers($pdo, $vid, $size, $found['offers'], !empty($d['force']));

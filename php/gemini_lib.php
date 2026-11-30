@@ -73,3 +73,42 @@ function gemini_json($parts, $schema, $tools = null, $soft = false) {
     }
     return [$data, $res];
 }
+
+// ── Whisky ───────────────────────────────────────────────────────────────────────
+// Whisky releases differ by age, strength, bottled year, cask and bottler, so lookups describe
+// the exact bottling. $w: producer (distillery), name, bottler, spirit_type, region, country,
+// vintage (distilled year, 0 = unknown), bottled_year, age_years, alcohol_pct, cask, cask_no, edition.
+function is_spirit($w) { return ($w['kind'] ?? '') === 'spirit' || ($w['style'] ?? '') === 'whisky'; }
+
+// "Springbank 15 years" (+ " bottled by Cadenhead's") — short, for search phrases.
+function spirit_name($w) {
+    $n = trim(($w['producer'] ?? '') . ' ' . ($w['name'] ?? ''));
+    $age = (float)($w['age_years'] ?? 0);
+    if ($age && !preg_match('/\b' . preg_quote(rtrim(rtrim(number_format($age, 1, '.', ''), '0'), '.'), '/') . '\b/', $n)) {
+        $n .= ' ' . rtrim(rtrim(number_format($age, 1, '.', ''), '0'), '.') . ' years';
+    }
+    if (!empty($w['bottler'])) $n .= " (bottled by {$w['bottler']})";
+    return $n;
+}
+
+// Every detail we have, one per line, for the prompt.
+function spirit_details($w) {
+    $num = fn($x) => rtrim(rtrim(number_format((float)$x, 1, '.', ''), '0'), '.');
+    $lines = [
+        'Distillery' => $w['producer'] ?? '',
+        'Name' => $w['name'] ?? '',
+        'Bottled by' => !empty($w['bottler']) ? "{$w['bottler']} (independent bottling)" : 'the distillery itself (official bottling)',
+        'Type' => $w['spirit_type'] ?? '',
+        'Origin' => implode(', ', array_filter([$w['region'] ?? '', $w['country'] ?? ''])),
+        'Age' => (float)($w['age_years'] ?? 0) ? $num($w['age_years']) . ' years' : 'no age statement known',
+        'Distilled' => (int)($w['vintage'] ?? 0) ?: '',
+        'Bottled' => (int)($w['bottled_year'] ?? 0) ?: '',
+        'Strength' => (float)($w['alcohol_pct'] ?? 0) ? $num($w['alcohol_pct']) . '% ABV' : '',
+        'Cask' => $w['cask'] ?? '',
+        'Cask no.' => $w['cask_no'] ?? '',
+        'Edition / series' => $w['edition'] ?? '',
+    ];
+    $out = [];
+    foreach ($lines as $k => $v) if ((string)$v !== '') $out[] = "- $k: $v";
+    return implode("\n", $out);
+}
