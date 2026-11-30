@@ -27,12 +27,14 @@ switch (method()) {
         $limit = max(1, min(200, (int)($_GET['limit'] ?? 50)));
         $sql = "SELECT w.id, w.name, w.kind, w.style, w.country, w.region, w.appellation,
                        p.id AS producer_id, p.name AS producer_name,
-                       (SELECT COUNT(*) FROM cellar_vintages v WHERE v.wine_id = w.id) AS vintage_count
+                       (SELECT COUNT(*) FROM cellar_vintages v WHERE v.wine_id = w.id) AS vintage_count,
+                       (SELECT COUNT(*) FROM cellar_bottles b JOIN cellar_vintages v ON v.id = b.vintage_id
+                         WHERE v.wine_id = w.id AND b.user_id = ? AND b.status = 'in_cellar') AS in_cellar
                 FROM cellar_wines w JOIN cellar_producers p ON p.id = w.producer_id"
              . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-             . " ORDER BY p.name, w.name LIMIT $limit";
+             . " ORDER BY in_cellar > 0 DESC, p.name, w.name LIMIT $limit";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
+        $stmt->execute(array_merge([$user['id']], $params));
         out($stmt->fetchAll());
 
     case 'POST':
