@@ -41,7 +41,7 @@ if ($text !== '') {
     }
 }
 
-// ── 2. Ask Gemini to identify the bottle ─────────────────────────────────────────
+// ── 2. Ask Gemini to identify the bottle ──────────────────────────────────────────
 const STYLES = ['red','white','rose','orange','sparkling','dessert','fortified','whisky','other'];
 $schema = [
     'type' => 'object',
@@ -180,10 +180,15 @@ if ($np !== '' || $nw !== '') {
         usort($matches, fn($a, $b) => $b['score'] <=> $a['score']);
         $matches = array_slice($matches, 0, 3);
         // Is the scanned vintage already in the catalogue for these wines?
+        // The catalogue is shared, so also say whether this user actually has bottles of it.
         $vs = $pdo->prepare("SELECT id, drink_from, drink_until, label_image_url FROM cellar_vintages WHERE wine_id = ? AND vintage = ?");
+        $own = $pdo->prepare("SELECT COUNT(*) FROM cellar_bottles b JOIN cellar_vintages v ON v.id = b.vintage_id
+                              WHERE b.user_id = ? AND b.status = 'in_cellar' AND v.wine_id = ?");
         foreach ($matches as &$m) {
             $vs->execute([$m['wine_id'], $out['vintage']]);
             $m['vintage'] = $vs->fetch() ?: null;
+            $own->execute([$user['id'], $m['wine_id']]);
+            $m['in_cellar'] = (int)$own->fetchColumn();
         }
         unset($m);
     }
