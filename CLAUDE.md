@@ -25,6 +25,7 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   never committed. (The older org `DB_*` secrets belong to di's migrate.yml and don't work from PHP.)
   After upload a **smoke test** expects `401` from `auth.php`; otherwise it restores the previous
   `db_connect.php` from the backup and fails the run. SFTP uses the org-level `SFTP_*` secrets.
+  Mail settings come from the `SMTP_*` secrets the same way (see Auth).
   Live backups: `~/cellar-backups/<timestamp>/` (chmod 700). `deploy/` is retired and can be deleted.
 
 ## Data model
@@ -55,13 +56,32 @@ Auth:
   live in `cellar_sessions` (SHA-256 of a bearer token, 180 days). We deliberately do NOT
   touch `users.api_token` — investtracker rotates it on login, so sharing it would log you out
   of one app when you log into the other.
-- Every endpoint calls `require_user($pdo)`; nothing is public.
+- **Only active `cellar_members` can log in.** A `users` row alone is not enough, because investtracker
+  lets any `users` row log in and doesn't filter portfolios by user. So friends who sign up get a `users` row
+  with `password_hash = '!cellar-only'` (password_verify is always false → it opens nothing else) and their
+  real password in `cellar_members.password_hash`. NULL there = use `users.password_hash` (Peter's account).
+  A password reset only ever writes `cellar_members.password_hash`, never investtracker's password.
+  The first migration run made everyone with cellar data a member, plus `CELLAR_ADMIN_EMAIL` (labanos@gmail.com) as admin.
+  Disable someone: `UPDATE cellar_members SET status='disabled'` (their sessions stop working at once).
+- **Sign-up** (`account.php`, public; the mailed one-time tokens are the authorisation): "Request access" on
+  the login screen → `cellar_signups` (unconfirmed) + confirm mail (24 h) → `#/confirm` → pending + mail to
+  `CELLAR_ADMIN_EMAIL` with an approve link (14 days, Reply-To = the requester) → `#/approve` → approve
+  (users row + member, "you're in" mail) or reject (short polite mail). Login answers 403 with
+  `reason: unconfirmed|pending` for a request that isn't through. Forgot password → `#/forgot` → reset link (1 h)
+  → `#/reset` (logs out other devices, logs in). Tokens live in `cellar_tokens` (SHA-256 only). Links point to
+  the app with the token after `#`, and pages act only on a button tap (mail scanners open links).
+  Same-answer replies so the forms don't reveal who has an account; honeypot field; ≤5 requests/hour/IP.
+- **Mail**: `php/mail_lib.php` (`send_mail()`, a tiny SMTP client, plain text) with `mail_config.php`
+  rendered at deploy from org secrets **`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`** (+ optional `SMTP_PORT`
+  [465], `SMTP_SECURE` [ssl|tls|none], `MAIL_FROM` [= SMTP_USER]). Missing → sign-up/forgot answer 503,
+  nothing else breaks. Local testing: `/tmp/e2e/smtp_mock.py`-style catcher with `SMTP_SECURE=none`.
+- Every other endpoint calls `require_user($pdo)`; only `account.php` is public.
 
 Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; later
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the

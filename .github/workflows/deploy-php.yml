@@ -13,10 +13,10 @@ env:
   LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
   SMOKE_URL: https://labanos.dk/cellar/auth.php
   # Files uploaded from php/. ADD NEW ENDPOINTS HERE.
-  # db_connect.php and ai_config.php only have placeholders in the repo; the "Render"
-  # steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY) just before upload.
+  # db_connect.php, ai_config.php and mail_config.php only have placeholders in the repo; the
+  # "Render" steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY, SMTP_*) just before upload.
   DEPLOY_FILES: >-
-    db_connect.php ai_config.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
+    db_connect.php ai_config.php mail_config.php mail_lib.php account.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
     vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php .htaccess
 
 jobs:
@@ -70,6 +70,29 @@ jobs:
           open(path, "w", encoding="utf-8").write(src)
           PY
           php -l php/ai_config.php
+
+      - name: Render mail_config.php from SMTP_* secrets (optional)
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          python3 - <<'PY'
+          import os
+          path = "php/mail_config.php"
+          if not os.environ.get("SMTP_HOST"):
+              print("::warning title=SMTP_HOST not set::Sign-up and password reset will answer 'not set up' until the SMTP_* secrets exist.")
+          src = open(path, encoding="utf-8").read()
+          # SMTP_PORT / SMTP_SECURE / MAIL_FROM are optional (465 / ssl / SMTP_USER); APP_URL stays the default.
+          for k in ("SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "APP_URL"):
+              v = os.environ.get(k, "") if k != "APP_URL" else ""
+              src = src.replace(f"%%{k}%%", v.replace("\\", "\\\\").replace("'", "\\'"))
+          open(path, "w", encoding="utf-8").write(src)
+          PY
+          php -l php/mail_config.php
 
       - name: Ensure live dir, report differences, back up live files
         run: |

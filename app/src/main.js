@@ -10,6 +10,8 @@ import { historyView } from './views/history.js';
 import { scanView } from './views/scan.js';
 import { watchlistView } from './views/watchlist.js';
 import { moreView } from './views/more.js';
+import './access.css';
+import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
 import { openAssistant, micIcon } from './assistant.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
@@ -42,7 +44,23 @@ const app = document.getElementById('app');
 
 setUnauthorizedHandler(() => { session.clear(); render(); });
 
+// Pages that work with or without a session (the approve link opens on Peter's
+// phone while he is logged in). '#/confirm?t=…' → view(root, { t }).
+const PUBLIC = {
+  '/signup': signupView,
+  '/forgot': forgotView,
+  '/confirm': confirmView,
+  '/approve': approveView,
+  '/reset': (root, q) => resetView(root, q, render),
+};
+
 function render() {
+  const [pubPath, qs] = location.hash.replace(/^#/, '').split('?');
+  if (PUBLIC[pubPath]) {
+    window.scrollTo(0, 0);
+    Promise.resolve(PUBLIC[pubPath](app, Object.fromEntries(new URLSearchParams(qs || '')))).catch(() => {});
+    return;
+  }
   if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { go('/'); render(); } })); return; }
   const path = location.hash.replace(/^#/, '') || '/';
   let view = cellarView, params = [], tab = 'cellar';
