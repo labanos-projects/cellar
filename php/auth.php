@@ -1,7 +1,10 @@
 <?php
 // Login against the shared `users` table; sessions in cellar_sessions.
-//   GET    auth.php                  → {id,name,email} for the bearer token, or 401
+// Only active cellar_members may log in. Their password is cellar_members.password_hash
+// when set (accounts made by sign-up, or after a reset), else users.password_hash.
+//   GET    auth.php                  → {id,name,email,is_admin} for the bearer token, or 401
 //   POST   auth.php {email,password} → {id,name,email,token}
+//          403 {error, reason:'unconfirmed'|'pending'} for a sign-up that isn't through yet
 //   DELETE auth.php (or POST ?_method=DELETE) → logout this session
 require_once __DIR__ . '/lib.php';
 
@@ -13,10 +16,23 @@ switch (method()) {
         $email = strtolower(trim(body()['email'] ?? ''));
         $pass  = body()['password'] ?? '';
         if (!$email || !$pass) fail(400, 'email and password required');
-        $stmt = $pdo->prepare("SELECT id, name, email, password_hash FROM users WHERE email = ?");
+        $stmt = $pdo->prepare("SELECT u.id, u.name, u.email, COALESCE(m.password_hash, u.password_hash) AS hash
+                               FROM users u JOIN cellar_members m ON m.user_id = u.id AND m.status = 'active'
+                               WHERE u.email = ?");
         $stmt->execute([$email]);
         $u = $stmt->fetch();
-        if (!$u || !password_verify($pass, $u['password_hash'])) {
+        if (!$u || !password_verify($pass, $u['hash'])) {
+            // Right password for a request that isn't through yet → say so, instead of "wrong password".
+            $q = $pdo->prepare("SELECT status, password_hash FROM cellar_signups
+                                WHERE email = ? AND status IN ('unconfirmed','pending') ORDER BY id DESC");
+            $q->execute([$email]);
+            foreach ($q->fetchAll() as $su) {
+                if (!password_verify($pass, $su['password_hash'])) continue;
+                out(['error' => $su['status'] === 'pending'
+                        ? 'Your request is waiting for approval — you’ll get a mail when you’re in.'
+                        : 'Please confirm your email first — check your inbox for the link.',
+                     'reason' => $su['status']], 403);
+            }
             sleep(1); // slow down guessing
             fail(401, 'Invalid email or password');
         }

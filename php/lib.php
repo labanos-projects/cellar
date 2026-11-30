@@ -9,11 +9,13 @@ header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') { http_response_code(204); exit; }
 
+// Access requests and admin mails go here (see account.php).
+const CELLAR_ADMIN_EMAIL = 'labanos@gmail.com';
+const SESSION_DAYS = 180;
+
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/db_migrate.php';
 run_migrations($pdo);
-
-const SESSION_DAYS = 180;
 
 function fail($code, $msg) {
     http_response_code($code);
@@ -59,13 +61,16 @@ function bearer_token() {
     return preg_match('/^Bearer\s+(\S+)$/', get_auth_header(), $m) ? $m[1] : null;
 }
 
-// Returns ['id','name','email'] or null.
+// Returns ['id','name','email','is_admin'] or null. Only active cellar members
+// count: disabling a member ends their sessions at once.
 function current_user($pdo) {
     $token = bearer_token();
     if (!$token) return null;
     $stmt = $pdo->prepare("
-        SELECT u.id, u.name, u.email
-        FROM cellar_sessions s JOIN users u ON u.id = s.user_id
+        SELECT u.id, u.name, u.email, m.is_admin
+        FROM cellar_sessions s
+        JOIN users u ON u.id = s.user_id
+        JOIN cellar_members m ON m.user_id = u.id AND m.status = 'active'
         WHERE s.token_hash = ? AND s.expires_at > NOW()");
     $stmt->execute([hash('sha256', $token)]);
     return $stmt->fetch() ?: null;
@@ -75,6 +80,7 @@ function require_user($pdo) {
     $u = current_user($pdo);
     if (!$u) fail(401, 'Authentication required — please log in');
     $u['id'] = (int)$u['id'];
+    $u['is_admin'] = (bool)$u['is_admin'];
     return $u;
 }
 
@@ -106,4 +112,30 @@ function update_row($pdo, $table, $id, $fields, $where_extra = '', $where_params
     $stmt = $pdo->prepare("UPDATE `$table` SET $sets WHERE id = ? $where_extra");
     $stmt->execute(array_merge(array_values($fields), [$id], $where_params));
     return $stmt->rowCount();
+}
+
+function client_ip() {
+    return substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
+}
+
+// One-time links (see cellar_tokens). Returns the raw token for the mail.
+function make_token($pdo, $purpose, $ref_id, $hours) {
+    $token = bin2hex(random_bytes(24));
+    $pdo->prepare("INSERT INTO cellar_tokens (token_hash, purpose, ref_id, expires_at)
+                   VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL " . (int)$hours . " HOUR))")
+        ->execute([hash('sha256', $token), $purpose, $ref_id]);
+    return $token;
+}
+
+// The token row if it is valid (right purpose, not used, not expired), else null.
+function find_token($pdo, $purpose, $token) {
+    if (!is_string($token) || !preg_match('/^[a-f0-9]{48}$/', $token)) return null;
+    $stmt = $pdo->prepare("SELECT * FROM cellar_tokens
+                           WHERE token_hash = ? AND purpose = ? AND used_at IS NULL AND expires_at > NOW()");
+    $stmt->execute([hash('sha256', $token), $purpose]);
+    return $stmt->fetch() ?: null;
+}
+
+function use_token($pdo, $row) {
+    $pdo->prepare("UPDATE cellar_tokens SET used_at = NOW() WHERE token_hash = ?")->execute([$row['token_hash']]);
 }
