@@ -8,7 +8,7 @@
 ## Next — get it live
 - [x] Deploy renders `db_connect.php` from org-level `ONE_COM_DB_*` secrets, with smoke test + rollback
 - [x] First deploy live — all `cellar_` tables created
-- [ ] Delete the retired `deploy/` folder (GitHub connector can't delete files)
+- [ ] Delete the retired `deploy/` folder and the unused `app/src/views/places.js` (GitHub connector can’t delete files)
 - [ ] Consider moving `di` to the `ONE_COM_DB_*` secrets too (its `db_connect.php` is still hand-managed)
 
 ## Frontend v1 (app/, Vite, Capacitor-ready) — live at labanos.dk/cellar/app/
@@ -59,3 +59,4 @@
 - [ ] Critic / community ratings table
 - [ ] Cellar value over time (market price × bottles in cellar)
 - [ ] Whisky: uses `kind='spirit'`, `style='whisky'` — check what extra fields are needed (cask, ABV per batch)
+- [x] Bottle-level places removed from the app for now (cellar = one place); data model kept for later

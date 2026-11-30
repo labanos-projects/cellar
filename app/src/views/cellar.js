@@ -3,14 +3,14 @@ import { api, session } from '../api.js';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin } from '../wine.js';
 
 // Remembered for the session so going back to the list keeps your filters.
-const state = { q: '', style: '', location_id: '', sort: 'producer' };
+const state = { q: '', style: '', sort: 'producer' };
 
 const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage']];
 const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
 
 export async function cellarView(root) {
-  const [allRows, locations] = await Promise.all([api.cellar(), api.locations()]);
-  let rows = state.location_id ? await api.cellar({ location_id: state.location_id }) : allRows;
+  const allRows = await api.cellar();
+  const rows = allRows;
   const total = allRows.reduce((n, r) => n + Number(r.bottles), 0);
   const list = h('div', { class: 'list' });
 
@@ -43,12 +43,6 @@ export async function cellarView(root) {
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
-  const locSel = locations.length ? h('select', { class: 'select-small', 'aria-label': 'Filter by place',
-    onchange: async (e) => { state.location_id = e.target.value;
-      rows = state.location_id ? await api.cellar({ location_id: state.location_id }) : allRows; draw(); } },
-    h('option', { value: '' }, 'All places'),
-    locations.map((l) => h('option', { value: l.id, selected: String(l.id) === state.location_id }, l.name))) : null;
-
   const sortSel = h('select', { class: 'select-small', 'aria-label': 'Sort', onchange: (e) => { state.sort = e.target.value; draw(); } },
     SORTS.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
 
@@ -58,7 +52,7 @@ export async function cellarView(root) {
         h('h1', { class: 'title' }, 'Cellar'),
         h('p', { class: 'subtitle' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} wine${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
-    allRows.length ? h('div', { class: 'filters' }, search, styleChips, h('div', { class: 'filter-row' }, locSel, sortSel)) : null,
+    allRows.length ? h('div', { class: 'filters' }, search, styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     list);
   draw();
 }
@@ -71,7 +65,6 @@ function row(r) {
       h('span', { class: 'producer' }, r.producer_name),
       h('span', { class: 'wine-name' }, r.wine_name),
       h('span', { class: 'meta' }, origin(r)),
-      r.locations ? h('span', { class: 'meta meta-place' }, r.locations) : null,
       windowBand(r)),
     h('div', { class: 'wine-side' },
       h('span', { class: 'vintage' }, vintageLabel(r.vintage)),

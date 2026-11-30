@@ -6,9 +6,8 @@ import { shrinkPhoto } from '../photo.js';
 import { watchSheet } from '../watch.js';
 
 // Scan mode: photo → Gemini reads the label → confirm → saved → next bottle.
-// Built for entering a whole cellar in one go: the place and currency stick
+// Built for entering a whole cellar in one go: the currency sticks
 // between scans, and "Scan next bottle" goes straight back to the camera.
-const PLACE_KEY = 'cellar_scan_place';
 const CUR_KEY = 'cellar_scan_currency';
 const store = {
   get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
@@ -26,7 +25,6 @@ export async function scanView(root) {
   const byText = pending?.text || null;
   const watchMode = !!pending?.watch;
   pending = null;
-  const locations = await api.locations();
 
   // One pair of file inputs for the whole screen: camera and photo library.
   // capture="environment" opens the rear camera directly on phones.
@@ -143,10 +141,6 @@ export async function scanView(root) {
 
     const sizes = SIZES.some(([ml]) => ml === label.size_ml) ? SIZES : [...SIZES, [label.size_ml, `${label.size_ml / 10} cl`]];
     const size = h('select', {}, sizes.map(([ml, l]) => h('option', { value: ml, selected: ml === label.size_ml }, l)));
-    const stickyPlace = store.get(PLACE_KEY);
-    const place = h('select', { onchange: (e) => store.set(PLACE_KEY, e.target.value) },
-      h('option', { value: '' }, locations.length ? 'No place' : 'No places yet'),
-      locations.map((l) => h('option', { value: l.id, selected: String(l.id) === stickyPlace }, l.name)));
     const currency = h('select', { onchange: (e) => store.set(CUR_KEY, e.target.value) },
       ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c, selected: c === (said?.price && said.currency ? said.currency : (store.get(CUR_KEY) || 'DKK')) }, c)));
     const price = purchasePrice(() => qty, currency, { value: said?.price ?? '', total: said?.price_for === 'total' });
@@ -252,7 +246,7 @@ export async function scanView(root) {
         const { wineId, wineName } = await resolveWine();
         const vintage = nv.checked ? 0 : Number(year.value);
         const res = await api.addBottles({
-          wine_id: wineId, vintage, qty, size_ml: Number(size.value), location_id: place.value || null,
+          wine_id: wineId, vintage, qty, size_ml: Number(size.value),
           purchase_price: price.perBottle(), purchase_currency: currency.value, vendor: vendor.value, photo_url,
         });
         await fillGaps(res.vintage_id);
@@ -279,7 +273,7 @@ export async function scanView(root) {
       h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
       h('div', { class: 'form buy-box', hidden: watchMode },
         h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
-        h('div', { class: 'grid-2' }, field('Size', size), field('Place', place)),
+        field('Size', size),
         h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
         field('Bought from', vendor)),
       foundBox,
