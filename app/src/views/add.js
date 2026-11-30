@@ -29,6 +29,14 @@ function findStep(root, initial = '') {
     h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, `Look up “${q}”`),
       h('small', {}, 'Finds the wine online and fills in the details')));
 
+  const row = (w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
+    capsule(w.style),
+    h('div', { class: 'wine-main' },
+      h('span', { class: 'producer' }, w.producer_name),
+      h('span', { class: 'wine-name' }, w.name),
+      h('span', { class: 'meta' }, origin(w) || styleLabel(w.style))));
+  const group = (title, ws) => ws.length ? [h('p', { class: 'list-group' }, title), ws.map(row)] : null;
+
   const search = async (raw) => {
     const q = raw.trim();
     if (q.length < 2) { mount(results); return; }
@@ -36,13 +44,8 @@ function findStep(root, initial = '') {
       const found = await api.searchWines(q);
       if (input.value.trim() !== q) return; // a newer search is on its way
       mount(results,
-        found.length ? h('p', { class: 'list-group' }, 'In your list') : null,
-        found.map((w) => h('button', { class: 'wine-row wine-pick', onclick: () => bottleStep(root, w) },
-          capsule(w.style),
-          h('div', { class: 'wine-main' },
-            h('span', { class: 'producer' }, w.producer_name),
-            h('span', { class: 'wine-name' }, w.name),
-            h('span', { class: 'meta' }, origin(w) || styleLabel(w.style))))),
+        group('In your cellar', found.filter((w) => +w.in_cellar > 0)),
+        group('Known wines', found.filter((w) => !(+w.in_cellar > 0))),
         q.length >= 3 ? online(q) : null);
     } catch (e) { mount(results, h('p', { class: 'form-error' }, e.message)); }
   };
