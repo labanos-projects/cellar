@@ -17,7 +17,7 @@ env:
   # "Render" steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY, SMTP_*) just before upload.
   DEPLOY_FILES: >-
     db_connect.php ai_config.php mail_config.php mail_lib.php account.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
-    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php .htaccess
+    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php feature_lib.php features.php .htaccess
 
 jobs:
   deploy:
