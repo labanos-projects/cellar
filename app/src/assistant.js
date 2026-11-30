@@ -51,7 +51,7 @@ export function openAssistant({ onChange } = {}) {
 
   const examples = h('ul', { class: 'examples' },
     ['“Drak en Brangero 2019 med Anders – den var fantastisk”', '“6 Monvigliero 2019, 1200 kr for dem alle”',
-      '“Flyt to Barolo til vinkøleskabet”', '“What should I drink soon?”'].map((t) => h('li', {}, t)));
+      '“Har jeg noget Barolo?”', '“What should I drink soon?”'].map((t) => h('li', {}, t)));
 
   function listen({ autostart = true, prefill = '' } = {}) {
     typed.value = prefill; status.textContent = ''; clock.textContent = '';
@@ -59,7 +59,7 @@ export function openAssistant({ onChange } = {}) {
       canRecord() ? h('div', { class: 'listen' }, mic, clock) : h('p', { class: 'hint' }, 'This browser can’t record, but you can type (or use your keyboard’s mic).'),
       status,
       typed,
-      h('p', { class: 'hint' }, 'Add, drink, move or find. For example:'), examples);
+      h('p', { class: 'hint' }, 'Add, drink or find. For example:'), examples);
     if (prefill) { typed.focus(); typed.setSelectionRange(prefill.length, prefill.length); }
     else if (autostart && canRecord()) record(); else typed.focus();
   }
@@ -93,12 +93,12 @@ export function openAssistant({ onChange } = {}) {
   function actionCard(a, res) {
     if (a.type === 'add') return addCard(a);
     if (a.type === 'find') return findCard(a);
-    if (a.type === 'remove' || a.type === 'move') {
-      if (!a.candidates.length) return h('div', { class: 'card' }, h('p', { class: 'card-kind' }, a.type === 'remove' ? 'Take out' : 'Move'),
+    if (a.type === 'remove') {
+      if (!a.candidates.length) return h('div', { class: 'card' }, h('p', { class: 'card-kind' }, 'Take out'),
         h('p', {}, 'I couldn’t find that wine in your cellar.'));
-      return changeCard(a, res.places);
+      return removeCard(a);
     }
-    return h('div', { class: 'card' }, h('p', {}, 'I didn’t catch an action there. Try “drank…”, “bought…”, “move…” or “do I have…”.'));
+    return h('div', { class: 'card' }, h('p', {}, 'I didn’t catch an action there. Try “drank…”, “bought…” or “do I have…”.'));
   }
 
   function addCard(a) {
@@ -115,19 +115,18 @@ export function openAssistant({ onChange } = {}) {
       h('div', { class: 'list' }, a.candidates.map((c) => h('a', { class: 'wine-row', href: `#/v/${c.vintage_id}`, onclick: close },
         capsule(c.style),
         h('div', { class: 'wine-main' }, h('span', { class: 'producer' }, c.producer_name), h('span', { class: 'wine-name' }, c.wine_name),
-          h('span', { class: 'meta' }, origin(c)), c.places ? h('span', { class: 'meta meta-place' }, c.places) : null, windowBand(c)),
+          h('span', { class: 'meta' }, origin(c)), windowBand(c)),
         h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, vintageLabel(c.vintage)), h('span', { class: 'count' }, `× ${c.in_cellar}`))))));
   }
 
-  // Take out / move: pick the wine if ambiguous, adjust, confirm.
-  function changeCard(a, places) {
-    const isRemove = a.type === 'remove';
+  // Take out: pick the wine if ambiguous, adjust, confirm.
+  function removeCard(a) {
     let pick = a.candidates[0];
     let qty = Math.min(a.qty, pick.in_cellar);
     const err = h('p', { class: 'form-error', role: 'alert' });
     const qtyOut = h('output', { class: 'qty-val' }, String(qty));
     const setQty = (n) => { qty = Math.max(1, Math.min(pick.in_cellar, n)); qtyOut.textContent = String(qty); btn.textContent = label(); };
-    const label = () => isRemove ? `Take out ${qty}` : `Move ${qty}`;
+    const label = () => `Take out ${qty}`;
 
     const choices = a.candidates.length > 1 ? h('div', { class: 'picks', role: 'radiogroup', 'aria-label': 'Which one?' },
       a.candidates.map((c, i) => h('label', { class: `pick${i === 0 ? ' on' : ''}` },
@@ -135,48 +134,36 @@ export function openAssistant({ onChange } = {}) {
           pick = c; for (const p of choices.children) p.classList.toggle('on', p.contains(e.target)); setQty(qty); } }),
         capsule(c.style),
         h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, wineTitle(c)),
-          h('small', {}, `${c.in_cellar} in cellar${c.places ? `, ${c.places}` : ''}`))))) : null;
+          h('small', {}, `${c.in_cellar} in cellar`))))) : null;
     const single = a.candidates.length === 1 ? h('div', { class: 'wine-row wine-chosen' }, capsule(pick.style),
       h('div', { class: 'wine-main' }, h('span', { class: 'producer' }, pick.producer_name), h('span', { class: 'wine-name' }, `${pick.wine_name} ${vintageLabel(pick.vintage)}`),
-        h('span', { class: 'meta' }, `${pick.in_cellar} in cellar${pick.places ? `, ${pick.places}` : ''}`))) : null;
+        h('span', { class: 'meta' }, `${pick.in_cellar} in cellar`))) : null;
 
     const stepper = h('div', { class: 'stepper' },
       h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': 'One less' }, '−'), qtyOut,
       h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': 'One more' }, '+'));
 
     let how = a.status || 'consumed';
-    const hows = isRemove ? h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'What happened' },
+    const hows = h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'What happened' },
       STATUS.map(([k, t]) => h('button', { type: 'button', role: 'radio', class: `choice${k === how ? ' on' : ''}`, 'aria-checked': String(k === how),
-        onclick: (e) => { how = k; for (const c of hows.children) { c.classList.toggle('on', c === e.currentTarget); c.setAttribute('aria-checked', String(c === e.currentTarget)); } } }, t))) : null;
-    const note = isRemove ? h('textarea', { rows: 2, placeholder: 'Note (optional)' }) : null;
-    if (note) note.value = a.note || '';
-    const to = !isRemove ? h('select', {}, h('option', { value: '' }, 'Choose a place'),
-      places.map((p) => h('option', { value: p.id, selected: p.id === a.to_location_id }, p.name))) : null;
+        onclick: (e) => { how = k; for (const c of hows.children) { c.classList.toggle('on', c === e.currentTarget); c.setAttribute('aria-checked', String(c === e.currentTarget)); } } }, t)));
+    const note = h('textarea', { rows: 2, placeholder: 'Note (optional)' });
+    note.value = a.note || '';
 
     const btn = h('button', { type: 'button', class: 'btn btn-primary btn-wide', onclick: async () => {
       err.textContent = ''; btn.disabled = true;
       try {
-        if (isRemove) {
-          await api.removeBottles({ vintage_id: pick.vintage_id, qty, status: how, note: note.value.trim() });
-          finish(`${DONE_TEXT[how]}: ${qty} × ${wineTitle(pick)}`);
-        } else {
-          if (!to.value) throw new Error('Choose where they go.');
-          const bottles = await api.bottles({ vintage_id: pick.vintage_id });
-          const movable = bottles.filter((b) => String(b.location_id || '') !== to.value).slice(0, qty);
-          if (!movable.length) throw new Error('They’re already there.');
-          for (const b of movable) await api.updateBottle(b.id, { location_id: Number(to.value) });
-          finish(`Moved ${movable.length} × ${wineTitle(pick)} to ${to.selectedOptions[0].textContent}`);
-        }
+        await api.removeBottles({ vintage_id: pick.vintage_id, qty, status: how, note: note.value.trim() });
+        finish(`${DONE_TEXT[how]}: ${qty} × ${wineTitle(pick)}`);
       } catch (e) { err.textContent = e.message; btn.disabled = false; }
     } }, label());
 
     const card = h('div', { class: 'card' },
-      h('p', { class: 'card-kind' }, isRemove ? 'Take out of the cellar' : 'Move bottles'),
+      h('p', { class: 'card-kind' }, 'Take out of the cellar'),
       choices || single,
       h('div', { class: 'field' }, h('span', {}, 'How many'), stepper),
       hows,
       note,
-      to ? h('label', { class: 'field' }, h('span', {}, 'To'), to) : null,
       err, btn);
 
     function finish(msg) {

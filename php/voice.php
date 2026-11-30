@@ -5,11 +5,10 @@
 //   → {text: what was heard, reply, actions: [
 //        {type:'add',    text, qty, ...}                               → app hands `text` to the online lookup
 //        {type:'remove', candidates:[{vintage_id,…,in_cellar}], qty, status, note}
-//        {type:'move',   candidates:[…], qty, to_location_id, to_location}
 //        {type:'find',   candidates:[…]}                               → read-only list
 //        {type:'unknown'} ]}
 // Nothing is written here. Gemini sees a compact list of the user's own cellar (vintage ids,
-// names, counts, places, drinking windows) so "the Barolo" can be resolved to real bottles;
+// names, counts, drinking windows) so "the Barolo" can be resolved to real bottles;
 // every id it returns is checked against that list.
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/gemini_lib.php';
@@ -35,37 +34,31 @@ if ($text === '') {
 
 // ── The user's cellar, one line per vintage ──────────────────────────────────
 $s = $pdo->prepare("SELECT v.id AS vintage_id, v.vintage, v.drink_from, v.drink_until, w.name AS wine_name, w.style,
-                           w.region, w.appellation, w.country, p.name AS producer_name, COUNT(*) AS bottles,
-                           GROUP_CONCAT(DISTINCT l.name ORDER BY l.name SEPARATOR ', ') AS places
+                           w.region, w.appellation, w.country, p.name AS producer_name, COUNT(*) AS bottles
                     FROM cellar_bottles b
                     JOIN cellar_vintages v ON v.id = b.vintage_id
                     JOIN cellar_wines w ON w.id = v.wine_id
                     JOIN cellar_producers p ON p.id = w.producer_id
-                    LEFT JOIN cellar_locations l ON l.id = b.location_id
                     WHERE b.user_id = ? AND b.status = 'in_cellar'
                     GROUP BY v.id ORDER BY p.name, w.name, v.vintage");
 $s->execute([$uid]);
 $cellar = [];
 foreach ($s->fetchAll() as $r) $cellar[(int)$r['vintage_id']] = $r;
-$l = $pdo->prepare("SELECT id, name FROM cellar_locations WHERE user_id = ? ORDER BY name");
-$l->execute([$uid]);
-$places = $l->fetchAll();
 
 $lines = [];
 foreach ($cellar as $id => $r) {
     $win = $r['drink_from'] || $r['drink_until'] ? " drink {$r['drink_from']}-{$r['drink_until']}" : '';
     $lines[] = "v$id: {$r['producer_name']} {$r['wine_name']} " . ((int)$r['vintage'] ?: 'NV')
              . " | {$r['style']}, " . implode(', ', array_filter([$r['appellation'], $r['region'], $r['country']]))
-             . " | ×{$r['bottles']}" . ($r['places'] ? " at {$r['places']}" : '') . $win;
+             . " | ×{$r['bottles']}" . $win;
 }
-$placeLines = array_map(fn($p) => "p{$p['id']}: {$p['name']}", $places);
 
 $intro = $audio
     ? "You are the voice assistant of a private wine cellar app. The attached recording is the user talking to the app, "
       . "in Danish or English, often with Italian, French, Spanish or German wine, producer and place names pronounced with "
       . "a Danish or English accent. Today is " . date('Y-m-d') . ".\n"
       . "First write heard: a clean transcript of what they said, in their language, with every wine, producer, region and "
-      . "place name spelled correctly. Names they most likely mean are in the cellar and places lists below — prefer those "
+      . "place name spelled correctly. Names they most likely mean are in the cellar list below — prefer those "
       . "spellings when the sound is close (e.g. \"bran-gero mon-vil-yero\" → Brangero Monvigliero); otherwise use the real "
       . "name of the wine. Leave out ums, false starts and corrections they made themselves.\n\n"
     : "You are the voice assistant of a private wine cellar app. The user typed (or used their keyboard's dictation, so "
@@ -77,16 +70,14 @@ $prompt = $intro
     . "(producer, wine, vintage, quantity, price, shop), cleaned up, so a separate lookup can identify the wine. Also fill qty if said.\n"
     . "- remove: they drank, opened, gave away, sold or broke bottles. status = consumed (drank/opened), gifted, sold or lost. "
     . "note = anything else said about the occasion or how it tasted, in their language (empty if nothing).\n"
-    . "- move: bottles moved to another place. to_place_id = the matching place id from the list, or 0.\n"
     . "- find: a question about what they have, e.g. a wine, a region, what to drink soon, what is past its window.\n"
     . "- unknown: none of the above.\n"
-    . "For remove, move and find, set vintage_ids to the ids (numbers only, from the cellar list below) that match what "
+    . "For remove and find, set vintage_ids to the ids (numbers only, from the cellar list below) that match what "
     . "they mean, best match first; several if it's ambiguous (e.g. two vintages of the same wine and no year said), or all "
     . "matches for find. Never use ids that are not in the list; leave it empty if nothing matches. qty = number of bottles "
     . "(1 if not said, 0 for find). reply = one short sentence in the user's language summarising what you understood "
     . "(for find: the answer, e.g. how many they have).\n\n"
-    . "Places:\n" . ($placeLines ? implode("\n", $placeLines) : '(none)') . "\n\n"
-    . "Cellar (id: wine vintage | style, origin | bottles at places, drinking window):\n"
+    . "Cellar (id: wine vintage | style, origin | bottles, drinking window):\n"
     . ($lines ? implode("\n", $lines) : '(empty)');
 
 $schema = [
@@ -95,14 +86,13 @@ $schema = [
         'heard' => ['type' => 'string', 'description' => 'What the user said, with names spelled correctly'],
         'reply' => ['type' => 'string'],
         'actions' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-            'type'        => ['type' => 'string', 'enum' => ['add', 'remove', 'move', 'find', 'unknown']],
+            'type'        => ['type' => 'string', 'enum' => ['add', 'remove', 'find', 'unknown']],
             'text'        => ['type' => 'string', 'description' => 'add: the words describing the bottle and purchase'],
             'vintage_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
             'qty'         => ['type' => 'integer'],
             'status'      => ['type' => 'string', 'enum' => ['consumed', 'gifted', 'sold', 'lost', '']],
             'note'        => ['type' => 'string'],
-            'to_place_id' => ['type' => 'integer'],
-        ], 'required' => ['type', 'text', 'vintage_ids', 'qty', 'status', 'note', 'to_place_id']]],
+        ], 'required' => ['type', 'text', 'vintage_ids', 'qty', 'status', 'note']]],
     ],
     'required' => ['heard', 'reply', 'actions'],
 ];
@@ -112,18 +102,16 @@ $heard = trim((string)($data['heard'] ?? '')) ?: $text;
 if ($heard === '') fail(422, 'I didn’t catch anything — try again a little closer to the phone.');
 
 // ── Validate and enrich ──────────────────────────────────────────────────────
-$placeById = [];
-foreach ($places as $p) $placeById[(int)$p['id']] = $p['name'];
 $card = fn($id) => [
     'vintage_id' => $id, 'producer_name' => $cellar[$id]['producer_name'], 'wine_name' => $cellar[$id]['wine_name'],
     'vintage' => (int)$cellar[$id]['vintage'], 'style' => $cellar[$id]['style'], 'region' => $cellar[$id]['region'],
     'appellation' => $cellar[$id]['appellation'], 'country' => $cellar[$id]['country'],
-    'in_cellar' => (int)$cellar[$id]['bottles'], 'places' => $cellar[$id]['places'],
+    'in_cellar' => (int)$cellar[$id]['bottles'],
     'drink_from' => $cellar[$id]['drink_from'], 'drink_until' => $cellar[$id]['drink_until'],
 ];
 $actions = [];
 foreach (array_slice((array)($data['actions'] ?? []), 0, 6) as $a) {
-    $type = in_array($a['type'] ?? '', ['add', 'remove', 'move', 'find'], true) ? $a['type'] : 'unknown';
+    $type = in_array($a['type'] ?? '', ['add', 'remove', 'find'], true) ? $a['type'] : 'unknown';
     $ids = [];
     foreach ((array)($a['vintage_ids'] ?? []) as $id) {
         $id = (int)preg_replace('/\D/', '', (string)$id);
@@ -136,20 +124,13 @@ foreach (array_slice((array)($data['actions'] ?? []), 0, 6) as $a) {
         $out['qty'] = $qty;
     } elseif ($type === 'find') {
         $out['candidates'] = array_map($card, array_slice($ids, 0, 40));
-    } elseif ($type === 'remove' || $type === 'move') {
+    } elseif ($type === 'remove') {
         $out['candidates'] = array_map($card, array_slice($ids, 0, 6));
         $out['qty'] = max(1, $qty);
-        if ($type === 'remove') {
-            $out['status'] = in_array($a['status'] ?? '', ['consumed', 'gifted', 'sold', 'lost'], true) ? $a['status'] : 'consumed';
-            $out['note'] = trim((string)($a['note'] ?? ''));
-        } else {
-            $pid = (int)($a['to_place_id'] ?? 0);
-            $out['to_location_id'] = isset($placeById[$pid]) ? $pid : null;
-            $out['to_location'] = $placeById[$pid] ?? null;
-        }
+        $out['status'] = in_array($a['status'] ?? '', ['consumed', 'gifted', 'sold', 'lost'], true) ? $a['status'] : 'consumed';
+        $out['note'] = trim((string)($a['note'] ?? ''));
     }
     $actions[] = $out;
 }
 if (!$actions) $actions[] = ['type' => 'unknown'];
-out(['text' => $heard, 'heard_from' => $audio ? 'audio' : 'text', 'reply' => trim((string)($data['reply'] ?? '')), 'actions' => $actions,
-     'places' => array_map(fn($p) => ['id' => (int)$p['id'], 'name' => $p['name']], $places)]);
+out(['text' => $heard, 'heard_from' => $audio ? 'audio' : 'text', 'reply' => trim((string)($data['reply'] ?? '')), 'actions' => $actions]);
