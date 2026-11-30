@@ -39,7 +39,9 @@ Catalogue (shared metadata, any logged-in user can add/edit):
 - `cellar_market_prices` — price development per vintage+size+source+date (for importers)
 
 User data (owned by `users.id`, always filtered by the session user):
-- `cellar_locations` — fridge, rack, off-site storage
+- `cellar_locations` — fridge, rack, off-site storage. **Parked (2026-11-30):** Peter treats the cellar as
+  one place, so the app no longer shows places, a place filter, "Spot" or "Move". Table, columns and
+  `locations.php` are kept so it can come back without a migration.
 - `cellar_bottles` — **one row per physical bottle**: vintage, size, location/position,
   purchase price/currency/date/vendor, `status` (in_cellar, consumed, gifted, sold, lost).
   Taking a bottle out sets status + `removed_at` — rows are kept as history.
@@ -78,9 +80,9 @@ changes as guarded `ALTER`s in try/catch, like di).
   (`src/voice.js`: getUserMedia + MediaRecorder, level ring + clock, no live transcript, no stop-on-silence;
   tap to stop, 60 s cap) and converts to 16 kHz mono WAV in the browser (falls back to webm/m4a) →
   `voice.php {audio, mime}` → Gemini **listens to the audio itself** together with a compact list of the
-  user's cellar (vintage ids, names, counts, places, windows) + places, so accented Italian/French/Spanish
+  user's cellar (vintage ids, names, counts, windows), so accented Italian/French/Spanish
   names map to the real spellings. Returns `heard` (clean transcript, editable in the sheet → re-run as
-  `{text}`) and actions: add / remove (drank, gifted, sold, lost + note) / move / find / unknown. Server
+  `{text}`) and actions: add / remove (drank, gifted, sold, lost + note) / find / unknown. Server
   checks every id against the user's cellar. One **review card per action**; nothing changes until a card
   is confirmed. Add hands off to `lookUp()`; find is read-only. A text box works everywhere too.
 - **Label pictures** (`php/label_lib.php`): `cellar_vintages.label_image_url` + `label_image_credit`
@@ -112,7 +114,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
 
 ## Navigation & watchlist
-- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk, Places and log out).
+- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk and log out).
 - Watch from the wine page (☆ Watch, this vintage or any vintage), from the scan/look-up confirm screen
   ("Watch instead"), or from the Watchlist's + (look-up in watch mode: `lookUp(text, { watch: true })`).
 - **Manual refresh only** for now: "Check prices" runs `watchlist.php?action=check` one entry at a time

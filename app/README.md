@@ -46,4 +46,4 @@ for "Drink one". Check CORS once on a device. Both PHP and `.htaccess` currently
 - `src/wine.js` — styles, sizes, drinking-window status and the band component
 - `src/sheet.js` — bottom-sheet dialog
 - `src/photo.js` — shrinks camera photos on the device before upload (EXIF-orientation safe)
-- `src/views/` — `login`, `cellar` (list), `vintage` (detail), `add`, `scan`, `history`, `places`
+- `src/views/` — `login`, `cellar` (list), `vintage` (detail), `add`, `scan`, `history`
