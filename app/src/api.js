@@ -67,6 +67,7 @@ export const api = {
   searchWines: (q) => call('GET', 'wines.php', { query: { q, limit: 20 } }),
   wine: (id) => call('GET', 'wines.php', { query: { id } }),
   createWine: (b) => call('POST', 'wines.php', { body: b }),
+  updateWine: (id, b) => call('PUT', 'wines.php', { query: { id }, body: b }),
   vintage: (id) => call('GET', 'vintages.php', { query: { id } }),
   updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
 
