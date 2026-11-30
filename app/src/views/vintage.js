@@ -1,6 +1,8 @@
 import { h, mount, toast, go } from '../dom.js';
 import { api } from '../api.js';
-import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, origin } from '../wine.js';
+import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, origin, isSpirit, releaseLabel, abvLabel } from '../wine.js';
+import { has } from '../features.js';
+import { releaseSheet } from './release.js';
 import { sheet } from '../sheet.js';
 import { priceBlock } from './prices.js';
 import { linkedImg } from './scan.js';
@@ -19,6 +21,7 @@ export async function vintageView(root, id) {
     api.watchlist().catch(() => []),
   ]);
   const reload = () => vintageView(root, id);
+  const spirit = isSpirit(wine);
 
   const removeSheet = (ids) => {
     const note = h('textarea', { rows: 3, placeholder: 'Occasion, who you shared it with, how it tasted…' });
@@ -101,7 +104,19 @@ export async function vintageView(root, id) {
     watch ? (watch.vintage_id ? '★ Watching' : '★ Watching all vintages') : '☆ Watch');
 
   const grapes = (wine.grapes || []).map((g) => g.percent ? `${g.name} ${g.percent}%` : g.name).join(', ');
-  const facts = [
+  const facts = spirit ? [
+    ['Type', wine.spirit_type],
+    ['Bottled by', wine.bottler],
+    ['Origin', [wine.region, wine.country].filter(Boolean).join(', ')],
+    ['Distilled', Number(v.vintage) ? String(v.vintage) : ''],
+    ['Bottled', Number(v.bottled_year) ? String(v.bottled_year) : ''],
+    ['Age', Number(v.age_years) ? `${String(Number(v.age_years)).replace('.', ',')} years` : 'No age statement'],
+    ['Strength', abvLabel(v)],
+    ['Cask', v.cask],
+    ['Cask no.', v.cask_no],
+    ['Edition', v.edition],
+    ['Notes', v.notes],
+  ].filter(([, val]) => val) : [
     ['Style', styleLabel(wine.style)],
     ['Origin', origin(wine)],
     ['Classification', wine.classification],
@@ -118,13 +133,19 @@ export async function vintageView(root, id) {
       h('div', {},
         h('p', { class: 'producer' }, wine.producer_name),
         h('h1', { class: 'wine-title' }, wine.name),
-        h('p', { class: 'vintage-big' }, vintageLabel(v.vintage))),
+        spirit && wine.bottler ? h('p', { class: 'bottler' }, `Bottled by ${wine.bottler}`) : null,
+        h('p', { class: 'vintage-big' }, spirit ? releaseLabel(v) : vintageLabel(v.vintage))),
       img ? h('div', { class: 'label-photo' },
         h('a', { href: linked ? v.label_image_credit : img, target: '_blank', rel: 'noopener noreferrer' },
           linkedImg(img, linked ? 'is-linked' : '', (e) => { e.target.closest('.label-card')?.classList.remove('has-photo'); e.target.closest('.label-photo')?.remove(); })),
         linked ? h('small', { class: 'credit' }, creditHost) : null) : null),
     picActions,
-    h('section', { class: 'block' },
+    // Whisky: the bottling details are what you look for first.
+    spirit ? h('section', { class: 'block' },
+      h('div', { class: 'block-head' }, h('h2', {}, 'About this bottling'),
+        has('whisky') ? h('button', { class: 'link', onclick: () => releaseSheet({ wine, v, onDone: reload }) }, 'Edit') : null),
+      h('dl', { class: 'facts' }, facts.map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))) : null,
+    spirit ? null : h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h2', {}, 'Drinking window'),
         h('button', { class: 'link', onclick: windowSheet }, v.drink_from || v.drink_until ? 'Edit' : 'Set')),
       windowBand(v)),
@@ -137,13 +158,13 @@ export async function vintageView(root, id) {
         ? [h('ul', { class: 'bottles' }, groupBottles(bottles).map((g) => { const b = g[0]; return h('li', { class: 'bottle' },
             h('div', { class: 'bottle-main' },
               h('span', {}, g.length > 1 ? `${g.length} bottles` : '1 bottle',
-                sizeLabel(Number(b.size_ml)) ? `, ${sizeLabel(Number(b.size_ml))}` : ''),
+                sizeLabel(Number(b.size_ml), spirit) ? `, ${sizeLabel(Number(b.size_ml), spirit)}` : ''),
               h('small', {}, [money(b.purchase_price, b.purchase_currency), b.vendor,
                 b.purchase_date && `bought ${b.purchase_date}`].filter(Boolean).join(', ') || 'No purchase details')),
             h('button', { class: 'btn btn-small', onclick: () => removeSheet([b.id]) }, 'Take out')); })),
-          h('button', { class: 'btn btn-primary btn-wide', onclick: () => removeSheet([bottles[0].id]) }, 'Drink one')]
+          h('button', { class: 'btn btn-primary btn-wide', onclick: () => removeSheet([bottles[0].id]) }, spirit ? 'Finished a bottle' : 'Drink one')]
         : h('p', { class: 'empty-inline' }, 'None left.')),
-    facts.length ? h('section', { class: 'block' }, h('h2', {}, 'About this wine'),
+    !spirit && facts.length ? h('section', { class: 'block' }, h('h2', {}, 'About this wine'),
       h('dl', { class: 'facts' }, facts.map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))) : null,
     gone.length ? h('section', { class: 'block' }, h('h2', {}, 'Already enjoyed'),
       h('ul', { class: 'history' }, gone.map((b) => h('li', {},

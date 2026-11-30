@@ -1,6 +1,8 @@
 import { h, mount, toast, go, debounce } from '../dom.js';
 import { api } from '../api.js';
-import { STYLES, SIZES, capsule, vintageLabel, origin, styleLabel } from '../wine.js';
+import { STYLES, SIZES, SPIRIT_SIZES, capsule, vintageLabel, origin, styleLabel, isSpirit, releaseLabel, releaseYears, abvLabel, spiritMeta } from '../wine.js';
+import { has } from '../features.js';
+import { expressionFields, releaseFields } from './release.js';
 import { purchasePrice } from '../price.js';
 import { lookUp } from './scan.js';
 import '../search.css';
@@ -10,7 +12,7 @@ export async function addView(root, vintageId) {
   if (vintageId) {
     const v = await api.vintage(vintageId);
     const wine = await api.wine(v.wine_id);
-    return bottleStep(root, wine, v.vintage);
+    return bottleStep(root, wine, v);
   }
   findStep(root);
 }
@@ -34,7 +36,7 @@ function findStep(root, initial = '') {
     h('div', { class: 'wine-main' },
       h('span', { class: 'producer' }, w.producer_name),
       h('span', { class: 'wine-name' }, w.name),
-      h('span', { class: 'meta' }, origin(w) || styleLabel(w.style))));
+      h('span', { class: 'meta' }, isSpirit(w) ? spiritMeta(w) || styleLabel(w.style) : origin(w) || styleLabel(w.style))));
   const group = (title, ws) => ws.length ? [h('p', { class: 'list-group' }, title), ws.map(row)] : null;
 
   const search = async (raw) => {
@@ -78,17 +80,36 @@ function newWineStep(root, guess = '') {
     classification: h('input', { placeholder: 'e.g. 1er Grand Cru Classé', autocomplete: 'off' }),
     grapes: h('input', { placeholder: 'e.g. Cabernet Sauvignon, Merlot', autocomplete: 'off' }),
   };
+  // Whisky: distillery instead of producer, bottler + type instead of appellation/grapes.
+  const ex = expressionFields();
+  const wineOnly = [], spiritOnly = h('div', { class: 'spirit-only', hidden: true }, ex.el[1], ex.el[2]);
+  const producerLabel = h('span', {}, 'Producer');
+  const toggle = () => {
+    const sp = i.style.value === 'whisky' && has('whisky');
+    producerLabel.textContent = sp ? 'Distillery' : 'Producer';
+    i.producer.placeholder = sp ? 'e.g. Springbank' : 'e.g. Château Margaux';
+    i.name.placeholder = sp ? 'e.g. 10 years, Authentic Collection' : 'e.g. Grand Vin';
+    i.country.placeholder = sp ? 'e.g. Scotland' : 'e.g. France';
+    i.region.placeholder = sp ? 'e.g. Islay' : 'e.g. Bordeaux';
+    btn.textContent = sp ? 'Save whisky' : 'Save wine';
+    spiritOnly.hidden = !sp;
+    for (const el of wineOnly) el.hidden = sp;
+  };
+  i.style.addEventListener('change', toggle);
   const btn = h('button', { class: 'btn btn-primary btn-wide', type: 'submit' }, 'Save wine');
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
     const val = (k) => i[k].value.trim();
     const style = val('style');
+    const sp = style === 'whisky' && has('whisky');
     try {
       const wine = await api.createWine({
         producer: { name: val('producer'), country: val('country'), region: val('region') },
         name: val('name'), style, kind: style === 'whisky' ? 'spirit' : 'wine',
-        country: val('country'), region: val('region'), appellation: val('appellation'), classification: val('classification'),
-        grapes: val('grapes').split(',').map((s) => s.trim()).filter(Boolean),
+        country: val('country'), region: val('region'),
+        ...(sp ? { bottler: ex.i.bottler.value.trim() || null, spirit_type: ex.i.spirit_type.value.trim() || null }
+          : { appellation: val('appellation'), classification: val('classification'),
+              grapes: val('grapes').split(',').map((s) => s.trim()).filter(Boolean) }),
       });
       bottleStep(root, wine);
     } catch (ex) {
@@ -96,17 +117,23 @@ function newWineStep(root, guess = '') {
       err.textContent = ex.message; btn.disabled = false;
     }
   } },
-    field('Producer', i.producer), field('Wine', i.name, 'The cuvée or bottling name.'),
     field('Style', i.style),
+    h('label', { class: 'field' }, producerLabel, i.producer), field('Name', i.name, 'The cuvée or bottling name.'),
+    spiritOnly,
     h('div', { class: 'grid-2' }, field('Country', i.country), field('Region', i.region)),
-    field('Appellation', i.appellation), field('Classification', i.classification),
-    field('Grapes', i.grapes, 'Separate with commas.'),
+    ...(wineOnly.push(field('Appellation', i.appellation), field('Classification', i.classification),
+      field('Grapes', i.grapes, 'Separate with commas.')), wineOnly),
     err, btn);
   mount(root, header('New wine', () => findStep(root, guess)), form);
+  toggle();
   i.producer.focus();
 }
 
-async function bottleStep(root, wine, presetYear) {
+// preset = a vintage/release row when adding more of one you already have.
+async function bottleStep(root, wine, preset) {
+  const presetYear = preset ? preset.vintage : undefined;
+  const spirit = isSpirit(wine) && has('whisky');
+  if (spirit && !wine.vintages) wine = await api.wine(wine.id); // search rows come without releases
   const err = h('p', { class: 'form-error', role: 'alert' });
   const thisYear = new Date().getFullYear();
   const field = (label, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label), input);
@@ -125,7 +152,27 @@ async function bottleStep(root, wine, presetYear) {
     h('button', { type: 'button', class: 'link', onclick: () => setQty(6) }, 'Case of 6'),
     h('button', { type: 'button', class: 'link', onclick: () => setQty(12) }, '12'));
 
-  const size = h('select', {}, SIZES.map(([ml, label]) => h('option', { value: ml, selected: ml === (wine.style === 'whisky' ? 700 : 750) }, label)));
+  const sizes = isSpirit(wine) ? SPIRIT_SIZES : SIZES;
+  const size = h('select', {}, sizes.map(([ml, label]) => h('option', { value: ml, selected: ml === (isSpirit(wine) ? 700 : 750) }, label)));
+
+  // Whisky: pick one of the known bottlings of this whisky, or describe a new one.
+  let releaseId;
+  const rel = releaseFields();
+  const relBox = h('div', { class: 'release-new' }, rel.el);
+  const releases = spirit && !preset ? (wine.vintages || []) : [];
+  const relOpt = (v) => h('button', { type: 'button', class: 'release-opt', 'aria-pressed': 'false', onclick: (e) => pickRelease(v.id, e.currentTarget) },
+    h('span', {}, releaseLabel(v), abvLabel(v) ? ` · ${abvLabel(v)}` : ''),
+    h('small', {}, [releaseYears(v), v.cask_no && `cask ${v.cask_no}`, v.edition].filter(Boolean).join(' · ') || ' '));
+  const newOpt = h('button', { type: 'button', class: 'release-opt', 'aria-pressed': 'false', onclick: (e) => pickRelease(null, e.currentTarget) },
+    h('span', {}, 'Another bottling'), h('small', {}, 'Enter its details'));
+  const pickRelease = (id, el) => {
+    releaseId = id;
+    for (const b of relPick.querySelectorAll('.release-opt')) { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }
+    relBox.hidden = id !== null;
+  };
+  const relPick = h('div', { class: 'release-pick' }, releases.map(relOpt), newOpt);
+  releaseId = preset?.id ?? (releases.length ? undefined : null);
+  if (releases.length) relBox.hidden = true;
   const currency = h('select', {}, ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c }, c)));
   const price = purchasePrice(() => qtyVal, currency);
   const vendor = h('input', { placeholder: 'Where you bought it', autocomplete: 'off' });
@@ -136,8 +183,13 @@ async function bottleStep(root, wine, presetYear) {
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
     try {
+      if (spirit && !preset && releases.length && releaseId === undefined) throw new Error('Pick a bottling, or “Another bottling”.');
+      const which = releaseId ? { vintage_id: releaseId }
+        : preset ? { vintage_id: preset.id }
+        : spirit ? { wine_id: wine.id, ...rel.values() }
+        : { wine_id: wine.id, vintage: nv.checked ? 0 : Number(year.value) };
       const res = await api.addBottles({
-        wine_id: wine.id, vintage: nv.checked ? 0 : Number(year.value), qty: qtyVal, size_ml: Number(size.value),
+        ...which, qty: qtyVal, size_ml: Number(size.value),
         purchase_price: price.perBottle(),
         purchase_currency: currency.value, vendor: vendor.value, purchase_date: date.value || null, notes: notes.value,
       });
@@ -149,9 +201,11 @@ async function bottleStep(root, wine, presetYear) {
       h('div', { class: 'wine-main' },
         h('span', { class: 'producer' }, wine.producer_name),
         h('span', { class: 'wine-name' }, wine.name),
-        h('span', { class: 'meta' }, origin(wine)))),
-    h('div', { class: 'grid-2 align-end' }, field('Vintage', year),
-      h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
+        h('span', { class: 'meta' }, isSpirit(wine) ? spiritMeta(wine) : origin(wine)))),
+    preset ? null
+      : spirit ? h('div', { class: 'field' }, releases.length ? [h('span', {}, 'Which bottling'), relPick] : null, relBox)
+      : h('div', { class: 'grid-2 align-end' }, field('Vintage', year),
+          h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage'))),
     h('div', { class: 'field' }, h('span', {}, 'How many'), qty),
     field('Size', size),
     h('div', { class: 'grid-price align-end' }, price.el, field('Currency', currency)), price.hint,
@@ -159,6 +213,6 @@ async function bottleStep(root, wine, presetYear) {
     field('Notes', notes),
     err, btn);
 
-  mount(root, header(presetYear !== undefined ? `More ${vintageLabel(presetYear)}` : 'Add bottles', () => findStep(root)), form);
-  if (!year.disabled && !year.value) year.focus();
+  mount(root, header(preset ? (isSpirit(wine) ? `More ${releaseLabel(preset)}` : `More ${vintageLabel(presetYear)}`) : 'Add bottles', () => findStep(root)), form);
+  if (!spirit && !preset && !year.disabled && !year.value) year.focus();
 }

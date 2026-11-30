@@ -1,11 +1,12 @@
 import { h, mount, debounce } from '../dom.js';
 import { api, session } from '../api.js';
-import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin } from '../wine.js';
+import '../whisky.css';
+import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
 
 // Remembered for the session so going back to the list keeps your filters.
 const state = { q: '', style: '', sort: 'producer' };
 
-const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage']];
+const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage'], ['age', 'Age (whisky)']];
 const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
 
 export async function cellarView(root) {
@@ -18,9 +19,10 @@ export async function cellarView(root) {
     const q = state.q.toLowerCase();
     let shown = rows.filter((r) =>
       (!state.style || r.style === state.style) &&
-      (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage)].join(' ').toLowerCase().includes(q)));
+      (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage), r.bottler, r.cask, r.edition, r.spirit_type].join(' ').toLowerCase().includes(q)));
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
     if (state.sort === 'vintage') shown = [...shown].sort((a, b) => (a.vintage || 9999) - (b.vintage || 9999));
+    if (state.sort === 'age') shown = [...shown].sort((a, b) => (Number(b.age_years) || -1) - (Number(a.age_years) || -1));
 
     if (!allRows.length) {
       mount(list, h('div', { class: 'empty' },
@@ -43,14 +45,18 @@ export async function cellarView(root) {
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
+  // Wine-only and whisky-only cellars don't need the other kind's sort.
+  const spirits = allRows.filter(isSpirit).length;
+  const sorts = SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length));
+  if (!sorts.some(([k]) => k === state.sort)) state.sort = 'producer';
   const sortSel = h('select', { class: 'select-small', 'aria-label': 'Sort', onchange: (e) => { state.sort = e.target.value; draw(); } },
-    SORTS.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
+    sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
 
   mount(root,
     h('header', { class: 'top' },
       h('div', {},
         h('h1', { class: 'title' }, 'Cellar'),
-        h('p', { class: 'subtitle' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} wine${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`)),
+        h('p', { class: 'subtitle' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
     allRows.length ? h('div', { class: 'filters' }, search, styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     list);
@@ -58,6 +64,7 @@ export async function cellarView(root) {
 }
 
 function row(r) {
+  if (isSpirit(r)) return spiritRow(r);
   const size = sizeLabel(Number(r.size_ml));
   return h('a', { class: 'wine-row', href: `#/v/${r.vintage_id}` },
     capsule(r.style),
@@ -68,6 +75,22 @@ function row(r) {
       windowBand(r)),
     h('div', { class: 'wine-side' },
       h('span', { class: 'vintage' }, vintageLabel(r.vintage)),
+      h('span', { class: 'count' }, `× ${r.bottles}`),
+      size ? h('span', { class: 'size' }, size) : null));
+}
+
+// Whisky: no drinking window; the age (or distilled year) where the vintage goes, and the cask below.
+function spiritRow(r) {
+  const size = sizeLabel(Number(r.size_ml), true);
+  return h('a', { class: 'wine-row', href: `#/v/${r.vintage_id}` },
+    capsule(r.style),
+    h('div', { class: 'wine-main' },
+      h('span', { class: 'producer' }, r.producer_name),
+      h('span', { class: 'wine-name' }, r.wine_name || r.bottler || r.spirit_type || 'Whisky'),
+      h('span', { class: 'meta' }, spiritMeta(r)),
+      r.cask || r.edition ? h('span', { class: 'meta meta-cask' }, r.cask || r.edition) : null),
+    h('div', { class: 'wine-side' },
+      h('span', { class: 'vintage' }, releaseLabel(r)),
       h('span', { class: 'count' }, `× ${r.bottles}`),
       size ? h('span', { class: 'size' }, size) : null));
 }

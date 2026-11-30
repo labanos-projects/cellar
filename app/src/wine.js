@@ -7,7 +7,9 @@ export const STYLES = [
 ];
 export const styleLabel = (s) => (STYLES.find(([k]) => k === s) || [s, s])[1];
 export const SIZES = [[375, 'Half (37.5 cl)'], [750, 'Bottle (75 cl)'], [700, 'Spirits (70 cl)'], [1500, 'Magnum (1.5 l)'], [3000, 'Double magnum (3 l)']];
-export const sizeLabel = (ml) => ml === 750 ? '' : ml >= 1000 ? `${ml / 1000} l` : `${ml / 10} cl`;
+export const SPIRIT_SIZES = [[700, '70 cl'], [500, '50 cl'], [1000, '1 l'], [750, '75 cl'], [350, '35 cl'], [200, '20 cl'], [50, '5 cl (sample)']];
+// The usual size (75 cl wine, 70 cl spirits) isn't worth printing.
+export const sizeLabel = (ml, spirit = false) => ml === (spirit ? 700 : 750) ? '' : ml >= 1000 ? `${ml / 1000} l` : `${ml / 10} cl`;
 export const vintageLabel = (v) => (Number(v) ? String(v) : 'NV');
 
 // The coloured foil on a bottle neck — one per style.
@@ -52,4 +54,31 @@ export function money(amount, currency) {
 
 export function origin(w) {
   return [w.appellation || w.region, w.country].filter(Boolean).join(', ');
+}
+
+// ── Whisky (kind = 'spirit') ─────────────────────────────────────────────
+// The wine row is the expression (distillery = producer), the vintage row one release of it:
+// vintage = distilled year (0 = unknown), plus bottled_year, age_years, alcohol_pct, cask, cask_no, edition.
+export const isSpirit = (r) => r?.kind === 'spirit' || r?.style === 'whisky';
+export const SPIRIT_TYPES = ['Single malt', 'Blended malt', 'Blended', 'Grain', 'Single grain', 'Rye', 'Single pot still', 'Bourbon'];
+const num = (n) => String(Number(n)).replace('.', ',');
+
+// What sits where a wine shows its vintage: the age, else the distilled year, else NAS.
+export function releaseLabel(r) {
+  if (Number(r.age_years)) return `${num(r.age_years)} yo`;
+  if (Number(r.vintage)) return String(r.vintage);
+  return 'NAS';
+}
+
+// "Distilled 2007 · bottled 2019"
+export function releaseYears(r) {
+  const d = Number(r.vintage), b = Number(r.bottled_year);
+  return [d ? `Distilled ${d}` : null, b ? `${d ? 'bottled' : 'Bottled'} ${b}` : null].filter(Boolean).join(' · ');
+}
+
+export const abvLabel = (r) => (Number(r.alcohol_pct) ? `${num(r.alcohol_pct)}%` : '');
+
+// One meta line for lists: type, bottler (if not the distillery), region/country, strength.
+export function spiritMeta(r) {
+  return [r.bottler, r.region || r.country, abvLabel(r)].filter(Boolean).join(' · ');
 }
