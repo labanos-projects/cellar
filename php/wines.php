@@ -18,14 +18,14 @@ switch (method()) {
         }
         $where = []; $params = [];
         if (($q = trim($_GET['q'] ?? '')) !== '') {
-            $where[] = "(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ?)";
-            array_push($params, "%$q%", "%$q%", "%$q%", "%$q%");
+            $where[] = "(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ? OR w.bottler LIKE ?)";
+            array_push($params, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%");
         }
         foreach (['style', 'kind', 'country', 'region'] as $f) {
             if (!empty($_GET[$f])) { $where[] = "w.$f = ?"; $params[] = $_GET[$f]; }
         }
         $limit = max(1, min(200, (int)($_GET['limit'] ?? 50)));
-        $sql = "SELECT w.id, w.name, w.kind, w.style, w.country, w.region, w.appellation,
+        $sql = "SELECT w.id, w.name, w.kind, w.style, w.spirit_type, w.bottler, w.country, w.region, w.appellation,
                        p.id AS producer_id, p.name AS producer_name,
                        (SELECT COUNT(*) FROM cellar_vintages v WHERE v.wine_id = w.id) AS vintage_count,
                        (SELECT COUNT(*) FROM cellar_bottles b JOIN cellar_vintages v ON v.id = b.vintage_id

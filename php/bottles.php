@@ -8,7 +8,7 @@
 //   GET  bottles.php?id=1                  → one bottle
 //
 //   POST bottles.php  add bottles. Identify the vintage with ONE of:
-//        {vintage_id} | {wine_id, vintage}
+//        {vintage_id} | {wine_id, vintage}  (spirits: + bottled_year, age_years, alcohol_pct, cask, cask_no, edition)
 //        plus optional {qty=1, size_ml=750, location_id, position, purchase_date,
 //        purchase_price, purchase_currency, vendor, photo_url, notes}
 //        → {ids:[…], vintage_id}
@@ -45,7 +45,7 @@ function own_bottle($pdo, $id, $uid) {
 $method = method();
 $action = $_GET['action'] ?? '';
 
-// ── Read ────────────────────────────────────────────────────────────────────
+// ── Read ────────────────────────────────────────────────────────────────────────────
 if ($method === 'GET') {
     if (isset($_GET['id'])) out(own_bottle($pdo, (int)$_GET['id'], $uid));
 
@@ -61,8 +61,8 @@ if ($method === 'GET') {
     if (!empty($_GET['location_id'])) { $where[] = 'b.location_id = ?'; $params[] = (int)$_GET['location_id']; }
     if (!empty($_GET['style']))       { $where[] = 'w.style = ?';       $params[] = $_GET['style']; }
     if (($q = trim($_GET['q'] ?? '')) !== '') {
-        $where[] = '(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ?)';
-        array_push($params, "%$q%", "%$q%", "%$q%", "%$q%");
+        $where[] = '(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ? OR w.bottler LIKE ? OR v.cask LIKE ? OR v.edition LIKE ?)';
+        array_push($params, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%");
     }
     $from = "FROM cellar_bottles b
              JOIN cellar_vintages v  ON v.id = b.vintage_id
@@ -72,13 +72,14 @@ if ($method === 'GET') {
              WHERE " . implode(' AND ', $where);
 
     if (($_GET['view'] ?? '') === 'list') {
-        $sql = "SELECT b.*, v.vintage, v.wine_id, w.name AS wine_name, w.style,
+        $sql = "SELECT b.*, v.vintage, v.wine_id, v.age_years, v.bottled_year, w.name AS wine_name, w.style, w.kind,
                        p.name AS producer_name, l.name AS location_name
                 $from ORDER BY p.name, w.name, v.vintage, b.id";
     } else {
         $sql = "SELECT v.id AS vintage_id, v.vintage, v.drink_from, v.drink_until,
                        v.peak_from, v.peak_until,
-                       w.id AS wine_id, w.name AS wine_name, w.style, w.kind,
+                       v.bottled_year, v.age_years, v.alcohol_pct, v.cask, v.cask_no, v.edition,
+                       w.id AS wine_id, w.name AS wine_name, w.style, w.kind, w.spirit_type, w.bottler,
                        w.country, w.region, w.appellation,
                        p.name AS producer_name, b.size_ml,
                        COUNT(*) AS bottles,
@@ -126,7 +127,7 @@ if ($method === 'POST' && $action === 'remove') {
     out(['removed' => $found]);
 }
 
-// ── Add bottles ─────────────────────────────────────────────────────────────
+// ── Add bottles ─────────────────────────────────────────────────────────────────────────
 if ($method === 'POST') {
     $d = body();
     $pdo->beginTransaction();
@@ -135,7 +136,8 @@ if ($method === 'POST') {
         $s->execute([(int)$d['vintage_id']]);
         $vintage_id = (int)$s->fetchColumn() ?: fail(404, 'vintage not found');
     } elseif (!empty($d['wine_id'])) {
-        $vintage_id = ensure_vintage($pdo, (int)$d['wine_id'], $d['vintage'] ?? 0);
+        // Spirits: the release fields pick (or create) the release; stored on a new one.
+        $vintage_id = ensure_vintage($pdo, (int)$d['wine_id'], $d['vintage'] ?? 0, pick($d, RELEASE_FIELDS));
     } else {
         fail(400, 'vintage_id or wine_id (+ vintage) required');
     }
@@ -165,7 +167,7 @@ if ($method === 'POST') {
     out(['ids' => $ids, 'vintage_id' => $vintage_id], 201);
 }
 
-// ── Edit one bottle ─────────────────────────────────────────────────────────
+// ── Edit one bottle ─────────────────────────────────────────────────────────────────────
 if ($method === 'PUT') {
     $id = (int)($_GET['id'] ?? 0);
     $b  = own_bottle($pdo, $id, $uid);
