@@ -119,7 +119,8 @@ export async function scanView(root) {
       h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, title), h('small', {}, sub)));
     const picks = h('div', { class: 'picks', role: 'radiogroup', 'aria-label': 'Which wine is this?' },
       matches.map((m) => opt(String(m.wine_id), `${m.producer_name} ${m.name}`,
-        m.vintage ? 'Already in your list, this vintage too' : 'Already in your list', m.style)),
+        m.in_cellar ? `In your cellar · ${m.in_cellar} ${m.in_cellar === 1 ? 'bottle' : 'bottles'}`
+          : m.vintage ? 'Known wine, this vintage too' : 'Known wine — details already filled in', m.style)),
       opt('new', matches.length ? 'A different wine' : `${label.producer} ${label.wine_name}`.trim() || 'New wine',
         matches.length ? 'Add it as a new wine' : 'New wine — check the details below', label.style));
     const sync = () => {
