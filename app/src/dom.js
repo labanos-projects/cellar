@@ -44,3 +44,16 @@ export function debounce(fn, ms = 250) {
   let id;
   return (...a) => { clearTimeout(id); id = setTimeout(() => fn(...a), ms); };
 }
+
+// Wraps a search input with a clear (×) button that shows while there is text.
+// Clearing fires an 'input' event, so the field's own handler runs as if the user had deleted the text.
+export function clearable(input) {
+  const btn = h('button', { type: 'button', class: 'search-clear', 'aria-label': 'Clear search', hidden: !input.value,
+    onclick: () => {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    } }, '×');
+  input.addEventListener('input', () => { btn.hidden = !input.value; });
+  return h('div', { class: 'search-wrap' }, input, btn);
+}
