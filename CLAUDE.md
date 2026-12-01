@@ -111,8 +111,8 @@ changes as guarded `ALTER`s in try/catch, like di).
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
-  device → `scan.php` → **Gemini** (`gemini-3.8-flash`, thinking LOW, JSON-schema output via
-  `generationConfig.responseFormat`, falls back to `responseJsonSchema`) → normalised fields + up to 3
+  device → `scan.php` → **Gemini** (`gemini-3.8-flash`, thinking LOW, JSON output — see "Gemini output mode"
+  below) → normalised fields + up to 3
   catalogue matches (fuzzy on producer + wine name) → user confirms → normal wines/bottles endpoints.
 - Saving only **fills gaps** on the vintage (window, label photo, ABV) — never overwrites.
 - Photos are stored in `cellar/uploads/labels/<sha1>.<ext>` on the server (not in the repo).
@@ -144,7 +144,22 @@ changes as guarded `ALTER`s in try/catch, like di).
   source host as a credit, hides it quietly if it breaks, and your own photo replaces it. Offered in the
   confirm screen of search/voice adds and via "Find a picture online" on the wine page. Before an App Store
   release: show only own photos (or producer media-kit images) to other users.
-- Gemini calls go through `php/gemini_lib.php` (`gemini_json()`: structured output with fallbacks).
+- Gemini calls go through `php/gemini_lib.php` (`gemini_json()`; output mode below).
+- **Gemini output mode — currently plain JSON, not strict (since 2026-12-01).** `GEMINI_STRUCTURED = false` in
+  gemini_lib.php: the schema is written into the prompt and the request uses JSON mode
+  (`responseMimeType: application/json`, no schema); with `google_search` that's refused, so it falls back to free
+  text (remembered in `uploads/gemini_cfg.json`). The answer is parsed and normalised as before, but the model is
+  no longer *forced* to follow the schema. Strict mode (`responseFormat`, falling back to `responseJsonSchema`) is
+  still in the code behind the flag.
+  Why: on 2026-12-01 evening lookups timed out (85 s). A tiny fixed test prompt took 17–23 s in strict mode vs
+  2–4 s plain, on our key. Cause not established: the account hit its spend cap that afternoon (credits added
+  15:44, moved to Tier 2), and the 429 retries (5 s + 12 s) also slowed scans while capped.
+  **Revisit:** run `GET features.php?action=gemini&gen=1` (admin, < 1 øre; times plain / responseFormat /
+  jsonSchema / jsonMode). When strict is about as fast as plain, set `GEMINI_STRUCTURED = true` and update this note.
+- Scan timing: `scan.php` returns `timing` (phase ms, Gemini calls + HTTP codes, retry wait, tokens, mode) and a
+  `Server-Timing` header; also in the PHP error log as `scan timing:`. Errors now say timeout (N s) vs HTTP code.
+- Scan screen (whisky flag on): **Wine | Whisky** switch → `scan.php {image, kind}` asks only for that kind's
+  fields; if the label turns out to be the other kind the confirm screen offers "Read it again as …".
 
 ## Prices
 - Purchase price is optional and stored **per bottle**; the forms let you type the total for all
