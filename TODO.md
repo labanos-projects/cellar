@@ -14,7 +14,7 @@
 ## Frontend v1 (app/, Vite, Capacitor-ready) — live at labanos.dk/cellar/app/
 - [x] Login, cellar list (search, style chips, place filter, sort incl. "drink first")
 - [x] Drinking-window band + status (keep / ready / peak / drink soon / past)
-- [x] Vintage detail: bottles grouped, take out (drank / gifted / sold / lost + note), move, edit window
+- [x] Vintage detail: bottles grouped, take out (drank / gifted / sold / lost + note, or "added by mistake" = delete, with a how-many stepper), move, edit window
 - [x] Add bottles: find wine or create new → vintage/NV, qty, size, place, price, vendor, date
 - [x] Drunk history (by month), places (add / edit / delete), log out
 - [ ] Old hashed files pile up in `cellar/app/assets/` on the server — clear by hand now and then
