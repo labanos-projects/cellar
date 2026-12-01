@@ -122,15 +122,18 @@ function find_offers($w, $vintage, $size) {
 function find_spirit_offers($w, $size) {
     $sizeText = ($size >= 1000 ? ($size / 1000) . ' l' : ($size / 10) . ' cl');
     $prompt = "Find current prices for this whisky bottling, bottle size $sizeText:\n" . spirit_details($w) . "\n\n"
+            . spirit_where($w)
             . "Whisky releases differ by age, strength, bottled year, cask and bottler. Only include offers for exactly this bottling: "
             . "same distillery and bottler, same name or series, same age, and the same strength (within 0.3% ABV) when it is known; "
             . "where the shop shows a bottled year or cask number it must match too. A different age, strength or cask is a different "
             . "whisky \u{2014} skip it. Search whisky shops: Danish shops first, then the rest of the EU and the UK, then elsewhere. "
             . "If no shop sells it any more (common for single casks, society, club and distillery-only bottlings), give recent hammer "
             . "prices for exactly this bottling from whisky auction sites instead (e.g. Whisky Auctioneer, Scotch Whisky Auctions, "
-            . "Whisky.Auction, Catawiki): put \" (auction)\" after the site name in shop and set in_stock to false. "
+            . "Whisky.Auction, Catawiki): give what a buyer actually paid \u{2014} the hammer price plus that site's buyer's premium "
+            . "(and its VAT on the premium if shown) \u{2014} put \" (auction)\" after the site name in shop and set in_stock to false. "
             . "Skip whiskybase community values, other sizes (unless asked) and prices for several bottles unless you divide them. "
-            . "Give the price for one $sizeText bottle including VAT/fees as shown, in the site's currency, and the page URL. "
+            . "Give the price for one $sizeText bottle including VAT/fees as shown, in the site's currency, and the URL of the shop's "
+            . "product page or the auction lot page \u{2014} never the URL of an image file. "
             . "Up to 8 offers, cheapest first. If you can't find this exact bottling, return an empty list rather than a similar one. "
             . "Answer only with JSON: {\"offers\":[{\"shop\":\"\",\"country\":\"\",\"price\":0,\"currency\":\"DKK\",\"url\":\"\",\"in_stock\":true}],\"notes\":\"\"}";
     $item = [
@@ -182,7 +185,8 @@ function checked_offers($prompt, $schema, $any, $vintage) {
         $shop = trim((string)($o['shop'] ?? '')) ?: $host($url);
         $vin = $any ? (int)($o['vintage'] ?? -1) : (int)$vintage;
         $vinOk = $vin === 0 || ($vin >= 1900 && $vin <= $year + 1);
-        if ($price <= 0 || strlen($cur) !== 3 || $shop === '' || !preg_match('#^https?://#i', $url) || !$known($url) || !$vinOk) { $dropped++; continue; }
+        $isImage = preg_match('/\.(jpe?g|png|webp|gif|avif)$/i', (string)parse_url($url, PHP_URL_PATH));
+        if ($price <= 0 || strlen($cur) !== 3 || $shop === '' || !preg_match('#^https?://#i', $url) || $isImage || !$known($url) || !$vinOk) { $dropped++; continue; }
         $offers[] = ['shop' => mb_substr($shop, 0, 50), 'price' => round($price, 2), 'currency' => $cur,
                      'url' => mb_substr($url, 0, 500), 'vintage' => $vin];
     }
