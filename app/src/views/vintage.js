@@ -23,20 +23,48 @@ export async function vintageView(root, id) {
   const reload = () => vintageView(root, id);
   const spirit = isSpirit(wine);
 
+  // Take out (kept as history) — or "Added by mistake", which deletes the bottle rows outright.
   const removeSheet = (ids) => {
     const note = h('textarea', { rows: 3, placeholder: 'Occasion, who you shared it with, how it tasted…' });
+    const noteField = h('label', { class: 'field' }, h('span', {}, 'Note (optional)'), note);
+    const mistakeHint = h('p', { class: 'hint', hidden: true },
+      'Removes it from your cellar completely, as if it was never added. It won’t show in your history. The wine itself stays in the app.');
     let as = 'consumed';
+    let qty = 1;
+    const qtyOut = h('output', { class: 'qty-val', 'aria-live': 'polite' }, '1');
+    const title = () => as === 'mistake'
+      ? (qty > 1 ? `Remove ${qty} bottles` : 'Remove a bottle')
+      : (qty > 1 ? `Take out ${qty} bottles` : 'Take out a bottle');
+    const update = () => {
+      qtyOut.textContent = String(qty);
+      const mistake = as === 'mistake';
+      noteField.hidden = mistake; mistakeHint.hidden = !mistake;
+      const dlg = document.querySelector('dialog.sheet[open]');
+      if (!dlg) return;
+      dlg.querySelector('.sheet-title').textContent = title();
+      const ok = dlg.querySelector('button[type=submit]');
+      ok.textContent = mistake ? 'Remove' : 'Take out';
+      ok.classList.toggle('btn-danger', mistake); ok.classList.toggle('btn-primary', !mistake);
+    };
     const choices = h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'What happened' },
-      REMOVE_AS.map(([k, label]) => h('button', { type: 'button', role: 'radio', class: `choice${k === as ? ' on' : ''}`,
+      [...REMOVE_AS, ['mistake', 'Added by mistake']].map(([k, label]) => h('button', { type: 'button', role: 'radio', class: `choice${k === as ? ' on' : ''}`,
         'aria-checked': String(k === as),
         onclick: (e) => { as = k; for (const c of choices.children) { c.classList.remove('on'); c.setAttribute('aria-checked', 'false'); }
-          e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-checked', 'true'); } }, label)));
-    sheet(ids.length > 1 ? `Take out ${ids.length} bottles` : 'Take out a bottle', [
-      choices,
-      h('label', { class: 'field' }, h('span', {}, 'Note (optional)'), note),
-    ], { confirm: 'Take out', onConfirm: async () => {
-      await api.removeBottles({ ids, status: as, note: note.value });
-      toast(as === 'consumed' ? 'Enjoy! Marked as drunk.' : 'Taken out of the cellar.');
+          e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-checked', 'true'); update(); } }, label)));
+    const setQty = (n) => { qty = Math.max(1, Math.min(ids.length, n)); update(); };
+    const stepper = ids.length > 1 ? h('div', { class: 'field' }, h('span', {}, 'How many'),
+      h('div', { class: 'stepper' },
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': 'One less' }, '−'), qtyOut,
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': 'One more' }, '+'))) : null;
+    sheet(title(), [choices, stepper, noteField, mistakeHint], { confirm: 'Take out', onConfirm: async () => {
+      const pickIds = ids.slice(0, qty);
+      if (as === 'mistake') {
+        await api.deleteBottles(pickIds);
+        toast(qty > 1 ? `${qty} bottles removed.` : 'Bottle removed.');
+      } else {
+        await api.removeBottles({ ids: pickIds, status: as, note: note.value });
+        toast(as === 'consumed' ? 'Enjoy! Marked as drunk.' : 'Taken out of the cellar.');
+      }
       reload();
     } });
   };
@@ -161,7 +189,7 @@ export async function vintageView(root, id) {
                 sizeLabel(Number(b.size_ml), spirit) ? `, ${sizeLabel(Number(b.size_ml), spirit)}` : ''),
               h('small', {}, [money(b.purchase_price, b.purchase_currency), b.vendor,
                 b.purchase_date && `bought ${b.purchase_date}`].filter(Boolean).join(', ') || 'No purchase details')),
-            h('button', { class: 'btn btn-small', onclick: () => removeSheet([b.id]) }, 'Take out')); })),
+            h('button', { class: 'btn btn-small', onclick: () => removeSheet(g.map((x) => x.id)) }, 'Take out')); })),
           h('button', { class: 'btn btn-primary btn-wide', onclick: () => removeSheet([bottles[0].id]) }, spirit ? 'Finished a bottle' : 'Drink one')]
         : h('p', { class: 'empty-inline' }, 'None left.')),
     !spirit && facts.length ? h('section', { class: 'block' }, h('h2', {}, 'About this wine'),

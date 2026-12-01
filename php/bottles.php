@@ -18,6 +18,9 @@
 //        plus {status='consumed'|'gifted'|'sold'|'lost', note}
 //        → {removed:[ids]}
 //
+//   POST bottles.php?action=delete  {ids:[…]}  bottles added by mistake: deleted outright, no history.
+//        Only bottles still in the cellar; the wine/vintage stays in the catalogue. → {deleted:[ids]}
+//
 //   PUT    bottles.php?id=1 {location_id, position, status, purchase_*, vendor, notes, …}
 //   DELETE bottles.php?id=1   hard delete — only for bottles entered by mistake
 require_once __DIR__ . '/lib.php';
@@ -125,6 +128,22 @@ if ($method === 'POST' && $action === 'remove') {
                    WHERE user_id = ? AND id IN ($in)")
         ->execute(array_merge([$status, trim($d['note'] ?? '') ?: null, $uid], $found));
     out(['removed' => $found]);
+}
+
+// ── Delete bottles added by mistake (no history) ───────────────────────────
+if ($method === 'POST' && $action === 'delete') {
+    $d = body();
+    if (empty($d['ids']) || !is_array($d['ids'])) fail(400, 'ids required');
+    $ids = array_values(array_unique(array_map('intval', $d['ids'])));
+    if (count($ids) > 120) fail(400, 'too many bottles at once');
+    $in  = implode(',', array_fill(0, count($ids), '?'));
+    $pdo->beginTransaction();
+    $s = $pdo->prepare("SELECT id FROM cellar_bottles WHERE user_id = ? AND status = 'in_cellar' AND id IN ($in) FOR UPDATE");
+    $s->execute(array_merge([$uid], $ids));
+    if (count($s->fetchAll()) !== count($ids)) { $pdo->rollBack(); fail(404, 'some bottles are not in your cellar'); }
+    $pdo->prepare("DELETE FROM cellar_bottles WHERE user_id = ? AND id IN ($in)")->execute(array_merge([$uid], $ids));
+    $pdo->commit();
+    out(['deleted' => $ids]);
 }
 
 // ── Add bottles ─────────────────────────────────────────────────────────────────────────
