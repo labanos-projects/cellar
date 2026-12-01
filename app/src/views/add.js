@@ -1,4 +1,4 @@
-import { h, mount, toast, go, debounce } from '../dom.js';
+import { h, mount, toast, go, debounce, clearable } from '../dom.js';
 import { api } from '../api.js';
 import { STYLES, SIZES, SPIRIT_SIZES, capsule, vintageLabel, origin, styleLabel, isSpirit, releaseLabel, releaseYears, abvLabel, spiritMeta } from '../wine.js';
 import { has } from '../features.js';
@@ -60,7 +60,7 @@ function findStep(root, initial = '') {
   mount(root, header('Add bottles'),
     h('a', { class: 'btn btn-primary btn-wide btn-shoot scan-cta', href: '#/scan' }, 'Scan a label'),
     h('p', { class: 'or' }, 'or search'),
-    h('div', { class: 'search-bar' }, input),
+    h('div', { class: 'search-bar' }, clearable(input)),
     results,
     h('div', { class: 'block manual' },
       h('button', { class: 'link', type: 'button', onclick: () => newWineStep(root, input.value) }, 'Enter everything by hand')));

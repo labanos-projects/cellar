@@ -1,6 +1,7 @@
-import { h, mount, debounce } from '../dom.js';
+import { h, mount, debounce, clearable } from '../dom.js';
 import { api, session } from '../api.js';
 import '../whisky.css';
+import '../search.css';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
 
 // Remembered for the session so going back to the list keeps your filters.
@@ -58,7 +59,7 @@ export async function cellarView(root) {
         h('h1', { class: 'title' }, 'Cellar'),
         h('p', { class: 'subtitle' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
-    allRows.length ? h('div', { class: 'filters' }, search, styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
+    allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     list);
   draw();
 }
