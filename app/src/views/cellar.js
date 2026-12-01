@@ -1,5 +1,7 @@
 import { h, mount, debounce, clearable } from '../dom.js';
 import { api, session } from '../api.js';
+import { has } from '../features.js';
+import '../insights.css';
 import '../whisky.css';
 import '../search.css';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
@@ -63,7 +65,9 @@ export async function cellarView(root) {
     h('header', { class: 'top' },
       h('div', {},
         h('h1', { class: 'title' }, 'Cellar'),
-        h('p', { class: 'subtitle' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`)),
+        h('p', { class: 'subtitle subtitle-row' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`,
+          // Insights (behind the flag): how those bottles split by type, country, grapes …
+          total && has('insights') ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Cellar insights', title: 'Cellar insights' }, insightsIcon()) : null)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
     allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     list);
@@ -100,4 +104,14 @@ function spiritRow(r) {
       h('span', { class: 'vintage' }, releaseLabel(r)),
       h('span', { class: 'count' }, `× ${r.bottles}`),
       size ? h('span', { class: 'size' }, size) : null));
+}
+
+// Small bar-chart icon for the Insights button.
+function insightsIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M5 20V11M12 20V4M19 20v-6');
+  svg.append(p);
+  return svg;
 }

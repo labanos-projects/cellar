@@ -27,7 +27,7 @@ const routes = [
   [/^\/more$/, moreView, 'more'],
   [/^\/history$/, historyView, 'more'],
   [/^\/features$/, featuresView, 'more'],
-  [/^\/insights$/, insightsView, 'more'],
+  [/^\/insights$/, insightsView, 'cellar'],
 ];
 
 const TABS = [
