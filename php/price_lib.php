@@ -9,6 +9,9 @@ require_once __DIR__ . '/gemini_lib.php';
 
 const HOME_CURRENCY = 'DKK';
 
+// Auction rows are stored as "<site> (auction)" in cellar_market_prices.source.
+function is_auction($source) { return (bool)preg_match('/\(auction\)\s*$/i', (string)$source); }
+
 function median($xs) { sort($xs); $n = count($xs); return $n ? ($n % 2 ? $xs[intdiv($n, 2)] : ($xs[$n / 2 - 1] + $xs[$n / 2]) / 2) : null; }
 
 // Exchange rates to DKK from the ECB daily reference rates (free, no key), cached for a day in
@@ -51,14 +54,15 @@ function price_report($pdo, $vid, $size, $uid, $extra = []) {
                         WHERE vintage_id = ? AND size_ml = ? ORDER BY observed_on DESC, price LIMIT 400");
     $s->execute([$vid, $size]);
     $rows = $s->fetchAll();
-    foreach ($rows as &$r) { $r['price'] = (float)$r['price']; $r['price_home'] = to_home($r['price'], $r['currency']); }
+    // Auction results (whisky that no shop sells any more) are kept apart from shop prices.
+    foreach ($rows as &$r) { $r['price'] = (float)$r['price']; $r['price_home'] = to_home($r['price'], $r['currency']); $r['auction'] = is_auction($r['shop']); }
     unset($r);
     $checked = $rows[0]['observed_on'] ?? null;
     $offers = array_values(array_filter($rows, fn($r) => $r['observed_on'] === $checked));
     usort($offers, fn($a, $b) => ($a['price_home'] ?? INF) <=> ($b['price_home'] ?? INF));
-    // One history point per day, in DKK: lowest and median price across shops.
+    // One history point per day, in DKK: lowest and median price across shops (auctions left out).
     $byDay = [];
-    foreach ($rows as $r) if ($r['price_home'] !== null) $byDay[$r['observed_on']][] = $r['price_home'];
+    foreach ($rows as $r) if ($r['price_home'] !== null && !$r['auction']) $byDay[$r['observed_on']][] = $r['price_home'];
     $history = [];
     foreach ($byDay as $day => $ps) $history[] = ['observed_on' => $day, 'low' => min($ps), 'median' => round(median($ps), 2), 'shops' => count($ps)];
     // What you paid, per bottle, converted to DKK across all currencies you've used.

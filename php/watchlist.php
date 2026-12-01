@@ -34,11 +34,12 @@ function load_entries($pdo, $uid, $id = null) {
 }
 
 // Every stored shop price for the entry's scope (one vintage, or all vintages of the wine), newest first.
+// Auction results don't count: the watchlist is about buying in shops.
 function scope_prices($pdo, $e) {
     $one = $e['vintage_id'] !== null;
     $s = $pdo->prepare("SELECT mp.vintage_id, v.vintage, mp.source AS shop, mp.price, mp.currency, mp.url, mp.observed_on
                         FROM cellar_market_prices mp JOIN cellar_vintages v ON v.id = mp.vintage_id
-                        WHERE mp.size_ml = ? AND " . ($one ? 'v.id = ?' : 'v.wine_id = ?') . "
+                        WHERE mp.size_ml = ? AND mp.source NOT LIKE '%(auction)' AND " . ($one ? 'v.id = ?' : 'v.wine_id = ?') . "
                         ORDER BY mp.observed_on DESC, mp.price LIMIT 800");
     $s->execute([(int)$e['size_ml'], $one ? (int)$e['vintage_id'] : (int)$e['wine_id']]);
     $rows = $s->fetchAll();
