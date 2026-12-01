@@ -161,6 +161,9 @@ export async function vintageView(root, id) {
         reload();
       } });
   };
+  // Expert scores come best first; show the top few and fold the rest behind "Show N more".
+  const SHOW_EXPERTS = 3;
+  const moreExperts = Math.max(0, (v.expert_ratings || []).length - SHOW_EXPERTS);
   const ratingsBlock = has('ratings') ? h('section', { class: 'block ratings' },
     h('div', { class: 'block-head' }, h('h2', {}, 'Ratings'),
       h('button', { class: 'link', onclick: () => expertSheet() }, 'Add expert rating')),
@@ -169,13 +172,19 @@ export async function vintageView(root, id) {
         h('div', { class: 'bottle-main' }, h('span', {}, 'My rating'), h('small', {}, v.my_rating != null ? 'Only you see this' : 'Not rated yet')),
         h('button', { class: 'btn btn-small', onclick: myRatingSheet, 'aria-label': 'Edit my rating' },
           v.my_rating != null ? h('strong', {}, num(v.my_rating)) : 'Rate')),
-      (v.expert_ratings || []).map((r) => h('li', { class: 'bottle' },
+      (v.expert_ratings || []).map((r, i) => h('li', { class: 'bottle', hidden: i >= SHOW_EXPERTS },
         h('div', { class: 'bottle-main' },
           h('span', {}, r.expert, r.publication ? h('small', { style: { display: 'inline', marginLeft: '6px' } }, r.publication) : null),
           r.note ? h('small', {}, r.note) : null),
         h('button', { class: 'btn btn-small', onclick: () => expertSheet(r), 'aria-label': `Edit ${r.expert}’s score` },
           h('strong', {}, r.score_text && r.score_text !== num(r.score) ? r.score_text : num(r.score)),
-          r.scale === 20 ? '/20' : ''))))) : null;
+          r.scale === 20 ? '/20' : ''))),
+      moreExperts > 0 ? h('li', { class: 'more-row' }, h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: (e) => {
+        const btn = e.currentTarget, open = btn.getAttribute('aria-expanded') !== 'true';
+        btn.closest('ul').querySelectorAll('li.bottle').forEach((li, i) => { if (i > SHOW_EXPERTS) li.hidden = !open; }); // i 0 = My rating
+        btn.setAttribute('aria-expanded', String(open));
+        btn.textContent = open ? 'Show fewer' : `Show ${moreExperts} more`;
+      } }, `Show ${moreExperts} more`)) : null)) : null;
 
   const windowSheet = () => {
     const f = (name, label) => h('label', { class: 'field field-year' }, h('span', {}, label),
