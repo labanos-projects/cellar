@@ -42,7 +42,7 @@ function ask_pages($w, $round) {
     $wine = trim("{$w['producer']} {$w['name']}") . ((int)$w['vintage'] ? " {$w['vintage']}" : '');
     $where = implode(', ', array_filter([$w['appellation'] ?? '', $w['region'] ?? '', $w['country'] ?? '']));
     $prompt = is_spirit($w) ? ($round === 1
-        ? "Find web pages that show a photo of this whisky bottle:\n" . spirit_details($w) . "\n"
+        ? "Find web pages that show a photo of this whisky bottle:\n" . spirit_details($w) . "\n" . spirit_where($w)
           . "First the official product page of " . (!empty($w['bottler']) ? "the bottler ({$w['bottler']})" : "the distillery") . " for this bottling, "
           . "then up to 3 whisky shop or auction lot pages for exactly this bottling (same name, age and strength; a different bottled "
           . "year is fine for the picture; prefer Danish, EU and UK shops). Only real product pages you found in the search, not search "
