@@ -12,10 +12,32 @@ $user = require_user($pdo);
 if (!$user['is_admin']) fail(403, 'Admins only');
 
 // Health check for the Gemini key and model: reads the model's metadata only (no tokens, not billed).
-//   GET features.php?action=gemini → {model, http, ms, error, cfg}
+//   GET features.php?action=gemini[&gen=1[&thinking=MINIMAL|LOW]] → {model, http, ms, error, cfg, gen?}
 if (method() === 'GET' && ($_GET['action'] ?? '') === 'gemini') {
     require_once __DIR__ . '/gemini_lib.php';
-    out(gemini_ping());
+    $r = gemini_ping();
+    // &gen=1: also time a tiny generateContent ("Reply OK", a few tokens, no search) in each config shape,
+    // to tell a slow/hanging model from a broken request. Costs a fraction of an øre.
+    if (!empty($_GET['gen'])) {
+        @set_time_limit(100);
+        $parts = [['text' => 'Reply with the single word OK.']];
+        $schema = ['type' => 'object', 'properties' => ['ok' => ['type' => 'string']], 'required' => ['ok']];
+        $think = in_array($_GET['thinking'] ?? '', ['MINIMAL', 'LOW'], true) ? $_GET['thinking'] : 'LOW';
+        $shapes = [
+            'plain'          => ['thinkingConfig' => ['thinkingLevel' => $think]],
+            'responseFormat' => ['thinkingConfig' => ['thinkingLevel' => $think], 'responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
+            'jsonSchema'     => ['thinkingConfig' => ['thinkingLevel' => $think], 'responseMimeType' => 'application/json', 'responseJsonSchema' => $schema],
+        ];
+        foreach ($shapes as $name => $cfg) {
+            $t = microtime(true);
+            [$code, $res, $err] = gemini_call_once(['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => $cfg]);
+            $r['gen'][$name] = ['http' => $code, 'ms' => (int)round((microtime(true) - $t) * 1000),
+                                'error' => $res['error']['message'] ?? ($err ?: null),
+                                'text' => substr((string)($res['candidates'][0]['content']['parts'][0]['text'] ?? ''), 0, 60)];
+            if ($r['gen'][$name]['ms'] > 30000) break; // hanging: one slow answer says enough, stay inside the time limit
+        }
+    }
+    out($r);
 }
 
 function listing($pdo, $fresh = false) {
