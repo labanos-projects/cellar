@@ -7,3 +7,7 @@
   border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
 .release-opt.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .release-opt small { color: var(--slate); }
+
+/* Scan screen: Wine / Whisky switch above the camera button. */
+.scan-kind { margin-bottom: 10px; }
+.scan-kind .seg-btn { min-height: 38px; padding: 6px 22px; font-size: .9rem; }

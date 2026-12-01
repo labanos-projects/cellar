@@ -1,6 +1,7 @@
 <?php
 // Identify a bottle with Gemini and match it against the catalogue. Two inputs:
-//   POST scan.php {image: <base64 jpeg/png/webp, no data: prefix>}   photo of the label
+//   POST scan.php {image: <base64 jpeg/png/webp, no data: prefix>, kind?: 'wine'|'spirit'}   photo of the label
+//        (kind = the scan screen's Wine / Whisky switch: only that kind's fields are asked for)
 //   POST scan.php {text: "6 Brangero Monvigliero 2019, 1200 kr for all"} typed or spoken; looked up
 //                                                                       with Google Search
 //   → {label: {...fields..., said: {qty, price, price_for, currency, vendor}}, matches: [...], photo_url}
@@ -84,22 +85,33 @@ $schema = [
                    'appellation','classification','grapes','alcohol_pct','size_ml','bottler','spirit_type','age_years',
                    'bottled_year','cask','cask_no','edition','drink_from','drink_until','confidence','notes'],
 ];
-// Spirit-only fields are only asked for when this user has whisky on: every extra field is output the
-// model has to write (and think about) on every scan, and the app ignores them with the flag off.
+// Ask only for what this kind of bottle needs: every extra field is output the model has to write (and think
+// about) on every scan. The app sends {kind: 'wine'|'spirit'} from the Wine / Whisky switch on the scan screen;
+// without it (older app, text look-ups) wine and spirit fields are asked for together when whisky is on.
 $whisky = feature_on($pdo, $user, 'whisky');
-if (!$whisky) {
-    $spirit_only = ['bottler', 'spirit_type', 'age_years', 'bottled_year', 'cask', 'cask_no', 'edition'];
-    $schema['properties'] = array_diff_key($schema['properties'], array_flip($spirit_only));
-    $schema['required'] = array_values(array_diff($schema['required'], $spirit_only));
+$mode = !$whisky ? 'wine' : (in_array($in['kind'] ?? '', ['wine', 'spirit'], true) ? $in['kind'] : 'both');
+$spirit_only = ['bottler', 'spirit_type', 'age_years', 'bottled_year', 'cask', 'cask_no', 'edition'];
+$wine_only = ['subregion', 'appellation', 'classification', 'grapes', 'drink_from', 'drink_until'];
+$drop = $mode === 'wine' ? $spirit_only : ($mode === 'spirit' ? $wine_only : []);
+$schema['properties'] = array_diff_key($schema['properties'], array_flip($drop));
+$schema['required'] = array_values(array_diff($schema['required'], $drop));
+if ($mode === 'spirit') {
+    $prompt = "This is a photo of a whisky or other spirits bottle label, taken to catalogue the bottle in a private cellar app. "
+            . "Read the label and fill every field: the distillery as producer, the expression as wine_name, and the bottling details "
+            . "(bottler, type, age, distilled and bottled year, strength, cask, cask number, edition) exactly as printed. "
+            . "Only use a distilled year that is printed as such; 0 if none. Use an empty string for unknown text and 0 for unknown numbers. "
+            . "If this is actually a wine, set kind to wine and fill what you can. Keep names in their original spelling.";
+} else {
+    $prompt = "This is a photo of a " . ($mode === 'wine' ? 'wine' : 'wine or spirits') . " bottle label, taken to catalogue the bottle in a private cellar app. "
+            . "Read the label and fill every field. Use what is printed on the label, plus well-established facts about this "
+            . "specific wine (for example its region or main grape when the appellation implies it). Never invent a vintage: "
+            . "use 0 if no year is visible. Use an empty string for unknown text and 0 for unknown numbers. "
+            . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
+            . "ageing potential, or 0 when there is no vintage or you can't judge; always 0 for spirits, which don't age in the bottle. "
+            . ($mode === 'both' ? "For spirits use the distillery as producer and fill the spirits-only fields from the label. "
+                                : "If this is actually a spirit (e.g. whisky), set kind to spirit and use the distillery as producer. ")
+            . "Keep names in their original language and spelling.";
 }
-$prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue the bottle in a private cellar app. "
-        . "Read the label and fill every field. Use what is printed on the label, plus well-established facts about this "
-        . "specific wine (for example its region or main grape when the appellation implies it). Never invent a vintage: "
-        . "use 0 if no year is visible. Use an empty string for unknown text and 0 for unknown numbers. "
-        . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
-        . "ageing potential, or 0 when there is no vintage or you can't judge; always 0 for spirits, which don't age in the bottle. "
-        . ($whisky ? "For spirits use the distillery as producer and fill the spirits-only fields from the label. " : "For spirits use the distillery as producer. ")
-        . "Keep names in their original language and spelling.";
 
 if ($text === '') {
     [$label] = gemini_json([
@@ -235,7 +247,7 @@ $lap('match');
 $g = $GLOBALS['GEMINI_STATS'];
 $timing += ['gemini_calls' => $g['calls'], 'gemini_http' => $g['codes'], 'retry_wait_ms' => $g['wait_ms'],
             'thoughts_tokens' => $g['thoughts_tokens'], 'output_tokens' => $g['output_tokens'],
-            'input_tokens' => $g['input_tokens'], 'thinking' => $thinking, 'total' => array_sum(array_intersect_key($timing, array_flip(['start', 'photo', 'gemini', 'match'])))];
+            'input_tokens' => $g['input_tokens'], 'thinking' => $thinking, 'mode' => $mode, 'total' => array_sum(array_intersect_key($timing, array_flip(['start', 'photo', 'gemini', 'match'])))];
 header('Server-Timing: ' . implode(', ', array_map(fn($k) => "$k;dur={$timing[$k]}", array_filter(['start', 'photo', 'gemini', 'match'], fn($k) => isset($timing[$k])))));
 error_log('scan timing: ' . json_encode($timing));
 out(['label' => $out, 'matches' => $matches, 'photo_url' => $photo_url, 'model' => GEMINI_MODEL, 'timing' => $timing]);

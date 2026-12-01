@@ -72,7 +72,7 @@ export const api = {
   vintage: (id) => call('GET', 'vintages.php', { query: { id } }),
   updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
 
-  scan: (image) => call('POST', 'scan.php', { body: { image } }),
+  scan: (image, kind) => call('POST', 'scan.php', { body: kind ? { image, kind } : { image } }),
   lookUp: (text) => call('POST', 'scan.php', { body: { text } }),
   voice: (body) => call('POST', 'voice.php', { body }),
   findLabel: (body) => call('POST', 'label_image.php', { body }),

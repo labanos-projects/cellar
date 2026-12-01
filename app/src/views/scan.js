@@ -12,6 +12,9 @@ import { watchSheet } from '../watch.js';
 // Built for entering a whole cellar in one go: the currency sticks
 // between scans, and "Scan next bottle" goes straight back to the camera.
 const CUR_KEY = 'cellar_scan_currency';
+// Wine / Whisky switch (whisky flag only): the scan asks Gemini for just that kind's fields,
+// which is much quicker than asking for both. Sticks between scans and visits.
+const KIND_KEY = 'cellar_scan_kind';
 const store = {
   get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
@@ -43,6 +46,18 @@ export async function scanView(root) {
   camera.addEventListener('change', onPick);
   library.addEventListener('change', onPick);
   const body = h('div', { class: 'scan-body' });
+  let lastShot = null;
+
+  const scanKind = () => has('whisky') && store.get(KIND_KEY) === 'spirit' ? 'spirit' : 'wine';
+  const kindSwitch = () => {
+    if (!has('whisky')) return null;
+    const btn = (k, label) => h('button', { type: 'button', class: `seg-btn${scanKind() === k ? ' on' : ''}`, 'aria-pressed': String(scanKind() === k),
+      onclick: (e) => {
+        store.set(KIND_KEY, k);
+        for (const b of e.target.parentNode.children) { const on = b === e.target; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+      } }, label);
+    return h('div', { class: 'seg scan-kind', role: 'group', 'aria-label': 'What are you scanning?' }, btn('wine', 'Wine'), btn('spirit', 'Whisky'));
+  };
 
   const header = () => h('header', { class: 'top top-back' },
     h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': 'Back' }, '‹'),
@@ -50,6 +65,7 @@ export async function scanView(root) {
       h('p', { class: 'subtitle' }, sessionCount ? `${sessionCount} added this session` : byText ? 'Found with Google search.' : 'Photograph the front label, straight on.')));
 
   const shootButtons = (primaryLabel = 'Take photo') => h('div', { class: 'shoot' },
+    kindSwitch(),
     h('button', { class: 'btn btn-primary btn-wide btn-shoot', type: 'button', onclick: () => camera.click() },
       cameraIcon(), primaryLabel),
     h('button', { class: 'link', type: 'button', onclick: () => library.click() }, 'Choose from photos'));
@@ -76,12 +92,17 @@ export async function scanView(root) {
     let shot;
     try { shot = await shrinkPhoto(file); }
     catch { mount(body, errorBox('That file isn’t a photo this browser can open.')); return; }
+    lastShot = shot;
+    readShot(shot, scanKind());
+  }
+
+  async function readShot(shot, kind) {
     mount(body, h('div', { class: 'scan-reading' },
       h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }),
       h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Reading the label…')));
     try {
-      const res = await api.scan(shot.base64);
-      review(res, shot.previewUrl);
+      const res = await api.scan(shot.base64, has('whisky') ? kind : null);
+      review(res, shot.previewUrl, has('whisky') ? kind : null);
     } catch (e) {
       mount(body, h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }), errorBox(e.message));
     }
@@ -91,7 +112,14 @@ export async function scanView(root) {
     return h('div', { class: 'scan-error' }, h('p', { class: 'form-error' }, msg), shootButtons('Try another photo'));
   }
 
-  function review({ label, matches, photo_url }, previewUrl) {
+  function review({ label, matches, photo_url }, previewUrl, scannedAs = null) {
+    // Read as wine but it's a whisky (or the other way round): offer to read the same photo again
+    // as the right kind, so the kind-specific fields (bottling details / drinking window) get filled.
+    const other = scannedAs && label.kind !== scannedAs && lastShot ? label.kind : null;
+    const rescan = other ? h('p', { class: 'scan-note conf-medium' },
+      `This looks like ${other === 'spirit' ? 'a whisky' : 'a wine'}. `,
+      h('button', { type: 'button', class: 'link', onclick: () => { store.set(KIND_KEY, other); readShot(lastShot, other); } },
+        `Read it again as ${other === 'spirit' ? 'whisky' : 'wine'}`)) : null;
     const err = h('p', { class: 'form-error', role: 'alert' });
     const field = (label_, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label_), input);
     const said = label.said || null;
@@ -331,6 +359,7 @@ export async function scanView(root) {
             label.confidence === 'low' ? 'Hard to read — please check everything. ' : label.confidence === 'medium' ? 'Please check the details. ' : '',
             label.notes)
         : null,
+      rescan,
       h('div', { class: 'field' }, whichLabel, picks),
       newFields,
       vintageRow, relBox,
