@@ -53,7 +53,7 @@ export function clearable(input) {
       input.value = '';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.focus();
-    } }, '×');
+    } });
   input.addEventListener('input', () => { btn.hidden = !input.value; });
   return h('div', { class: 'search-wrap' }, input, btn);
 }
