@@ -14,7 +14,8 @@
 
 const FEATURES = [
     'whisky' => 'Whisky: spirit-specific fields (distillery, age, cask, ABV …) and whisky in the cellar',
-    'insights' => 'Insights (More → Insights): how the cellar splits by type, country, grapes, region …',
+    'insights' => 'Insights (button next to the bottle count): how the cellar splits by type, country, grapes, region …',
+    'notes' => 'My note: one personal note per wine/bottling on its page, only you see it',
 ];
 
 // The app sends its version (package.json) as X-App-Version. NULL when missing or odd.
