@@ -2,7 +2,6 @@ import { h, mount } from '../dom.js';
 import { api } from '../api.js';
 import { has } from '../features.js';
 import { styleLabel, windowStatus, isSpirit } from '../wine.js';
-import { backToMore } from './more.js';
 import { filterCellar } from './cellar.js';
 import '../insights.css';
 
@@ -137,6 +136,10 @@ export async function insightsView(root) {
       h('p', { class: 'hint ins-foot' }, view[4] ? 'Tap a row to see those bottles in your cellar.' : ''));
   };
 
-  mount(root, backToMore('Cellar insights', 'How your cellar is made up, in bottles'), body);
+  mount(root,
+    h('header', { class: 'top top-back' },
+      h('button', { class: 'back', onclick: () => { location.hash = '#/'; }, 'aria-label': 'Back to the cellar' }, '‹'),
+      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'), h('p', { class: 'subtitle' }, 'How your cellar is made up, in bottles'))),
+    body);
   draw();
 }
