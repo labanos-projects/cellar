@@ -102,7 +102,7 @@ export async function vintageView(root, id) {
   const expertSheet = async (r = null) => {
     const list = await api.experts(spirit ? 'whisky' : 'wine').catch(() => []);
     // Search-as-you-type: up to 6 suggestions (name or publication), or "Add … as a new expert".
-    const fold = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const fold = (x) => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     let chosen = r ? list.find((e) => e.id === r.expert_id) || null : null; // an expert, 'new', or null
     const who = h('input', { type: 'search', value: r?.expert || '', placeholder: 'Search experts, e.g. Suckling or Vinous', autocomplete: 'off' });
     const picked = h('small', { class: 'hint' });
