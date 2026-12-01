@@ -21,16 +21,18 @@ if (method() === 'GET' && ($_GET['action'] ?? '') === 'gemini') {
     if (!empty($_GET['gen'])) {
         @set_time_limit(100);
         $parts = [['text' => 'Reply with the single word OK.']];
+        $jparts = [['text' => 'Reply with {"ok": "OK"}.']];
         $schema = ['type' => 'object', 'properties' => ['ok' => ['type' => 'string']], 'required' => ['ok']];
         $think = in_array($_GET['thinking'] ?? '', ['MINIMAL', 'LOW'], true) ? $_GET['thinking'] : 'LOW';
         $shapes = [
             'plain'          => ['thinkingConfig' => ['thinkingLevel' => $think]],
             'responseFormat' => ['thinkingConfig' => ['thinkingLevel' => $think], 'responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
             'jsonSchema'     => ['thinkingConfig' => ['thinkingLevel' => $think], 'responseMimeType' => 'application/json', 'responseJsonSchema' => $schema],
+            'jsonMode'       => ['thinkingConfig' => ['thinkingLevel' => $think], 'responseMimeType' => 'application/json'],
         ];
         foreach ($shapes as $name => $cfg) {
             $t = microtime(true);
-            [$code, $res, $err] = gemini_call_once(['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => $cfg]);
+            [$code, $res, $err] = gemini_call_once(['contents' => [['role' => 'user', 'parts' => $name === 'jsonMode' ? $jparts : $parts]], 'generationConfig' => $cfg]);
             $r['gen'][$name] = ['http' => $code, 'ms' => (int)round((microtime(true) - $t) * 1000),
                                 'error' => $res['error']['message'] ?? ($err ?: null),
                                 'text' => substr((string)($res['candidates'][0]['content']['parts'][0]['text'] ?? ''), 0, 60)];

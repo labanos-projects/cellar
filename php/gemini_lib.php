@@ -32,7 +32,13 @@ $GLOBALS['GEMINI_STATS'] = ['calls' => 0, 'call_ms' => 0, 'wait_ms' => 0, 'thoug
                             'output_tokens' => 0, 'input_tokens' => 0, 'codes' => []];
 function gemini_stat($k, $n) { $GLOBALS['GEMINI_STATS'][$k] += $n; }
 
-// Which generationConfig shape the API accepts (0 = responseFormat, 1 = responseJsonSchema, 2 = free text),
+// Structured output (responseFormat / responseJsonSchema) got very slow on 2026-12-01: a one-field schema took
+// ~20 s against ~2 s for the same prompt without it, so scans and price lookups ran past the 85 s timeout.
+// Off for now: the schema goes into the prompt and JSON mode is used instead; answers are parsed and
+// normalised as before. Check with features.php?action=gemini&gen=1 and switch back when it's quick again.
+const GEMINI_STRUCTURED = false;
+
+// Which generationConfig shape the API accepts (index into gemini_json()'s $configs),
 // remembered per tools/no-tools so a refused shape costs a round trip once a day, not on every call.
 function gemini_cfg_cache($key, $set = null) {
     $f = __DIR__ . '/uploads/gemini_cfg.json';
@@ -91,13 +97,20 @@ function gemini_call_once($payload) {
 // $thinking: Gemini thinkingLevel (MINIMAL | LOW | MEDIUM | HIGH).
 function gemini_json($parts, $schema, $tools = null, $soft = false, $thinking = 'LOW') {
     $base = ['thinkingConfig' => ['thinkingLevel' => $thinking]];
-    $configs = [
-        $base + ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
-        $base + ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema],
-    ];
-    if ($tools) $configs[] = $base; // last resort: free text, JSON asked for in the prompt
+    if (GEMINI_STRUCTURED) {
+        $configs = [
+            $base + ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
+            $base + ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema],
+        ];
+        if ($tools) $configs[] = $base; // last resort: free text, JSON asked for in the prompt
+    } else {
+        // Schema in the prompt; JSON mode without a schema, else free text (JSON is picked out of it below).
+        $parts[] = ['text' => "Answer only with one JSON object (no code fences, no text around it) matching this JSON schema; "
+                            . "fill every required property:\n" . json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+        $configs = [$base + ['responseMimeType' => 'application/json'], $base];
+    }
     $msg = '';
-    $ckey = $tools ? 'tools' : 'plain';
+    $ckey = ($tools ? 'tools' : 'plain') . (GEMINI_STRUCTURED ? '' : '-noschema');
     $start = min(gemini_cfg_cache($ckey), count($configs) - 1);
     foreach ($configs as $i => $cfg) {
         if ($i < $start) continue;
