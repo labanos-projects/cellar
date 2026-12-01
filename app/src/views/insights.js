@@ -31,10 +31,11 @@ function ageBand(r) {
 const AGE_ORDER = ['Under 12 years', '12–17 years', '18–24 years', '25 years and older', 'No age statement'];
 
 // [key, chip label, value of a cellar row, natural order (else largest first), cellar filter for a part,
-//  the cellar field behind it (a "Not set" part opens the bottles where that field is empty)]
+//  the cellar field behind it (a "Not set" part opens the bottles where that field is empty),
+//  true = colour each part like the wine type's capsule in the cellar list (red, white, rosé …)]
 const VIEWS = {
   wine: [
-    ['type', 'Type', (r) => styleLabel(r.style), null, (r) => ({ style: r.style }), 'style'],
+    ['type', 'Type', (r) => styleLabel(r.style), null, (r) => ({ style: r.style }), 'style', true],
     ['country', 'Country', (r) => r.country, null, (r) => ({ q: r.country }), 'country'],
     ['region', 'Region', (r) => r.region, null, (r) => ({ q: r.region }), 'region'],
     ['grapes', 'Grapes', grapes, null, null, null],
@@ -54,12 +55,13 @@ const VIEWS = {
 const state = { kind: 'wine', view: { wine: 'type', spirit: 'region' } };
 
 // Rows → parts: [{label, bottles, wines, filter}], ordered, "Not set" last.
-function split(rows, [, , value, order, filter, field]) {
+function split(rows, [, , value, order, filter, field, byStyle]) {
   const parts = new Map();
   for (const r of rows) {
     const label = String(value(r) ?? '').trim() || NOT_SET;
     const p = parts.get(label) || { label, bottles: 0, wines: new Set(),
-      filter: label === NOT_SET ? (field ? { missing: field } : null) : filter ? filter(r) : null };
+      filter: label === NOT_SET ? (field ? { missing: field } : null) : filter ? filter(r) : null,
+      cap: byStyle ? r.style || 'other' : null };
     p.bottles += Number(r.bottles) || 0;
     p.wines.add(r.wine_id);
     parts.set(label, p);
@@ -92,12 +94,14 @@ export async function insightsView(root) {
     const wines = new Set(rows.map((r) => r.wine_id)).size;
     const max = Math.max(1, ...parts.map((p) => p.bottles));
     const color = (i, p) => (p.label === NOT_SET || i >= HUES.length ? OTHER : HUES[i]);
+    // Wine types use the list's capsule colours (cap-* classes); everything else the validated HUES.
+    const paint = (i, p) => (p.cap ? { class: `cap-${p.cap}` } : { style: { background: color(i, p) } });
 
     // The whole at a glance: one block per part, the tail (and "Not set") folded into one gray block.
     const blocks = [];
     let rest = 0;
-    parts.forEach((p, i) => { if (p.label !== NOT_SET && i < HUES.length) blocks.push([p.label, p.bottles, color(i, p)]); else rest += p.bottles; });
-    if (rest) blocks.push(['Other', rest, OTHER]);
+    parts.forEach((p, i) => { if (p.cap || (p.label !== NOT_SET && i < HUES.length)) blocks.push([p.label, p.bottles, paint(i, p)]); else rest += p.bottles; });
+    if (rest) blocks.push(['Other', rest, { style: { background: OTHER } }]);
 
     const kindSwitch = kinds.length > 1 ? h('div', { class: 'seg ins-kind', role: 'group', 'aria-label': 'Wine or whisky' },
       kinds.map((k) => h('button', { type: 'button', class: `seg-btn${state.kind === k ? ' on' : ''}`, 'aria-pressed': String(state.kind === k),
@@ -114,7 +118,7 @@ export async function insightsView(root) {
 
     const row = (p, i) => {
       const inner = [
-        h('span', { class: 'ins-swatch', style: { background: color(i, p) }, 'aria-hidden': 'true' }),
+        h('span', { ...paint(i, p), class: `ins-swatch ${paint(i, p).class || ''}`.trim(), 'aria-hidden': 'true' }),
         h('span', { class: 'ins-name' }, h('span', { class: 'ins-label' }, p.label),
           h('small', {}, plural(p.wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies'))),
         h('span', { class: 'ins-count' }, String(p.bottles)),
@@ -133,7 +137,7 @@ export async function insightsView(root) {
         h('span', {}, total === 1 ? 'bottle' : 'bottles', h('small', {}, plural(wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies')))),
       chips,
       h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${l} ${n}`).join(', ') },
-        blocks.map(([l, n, c]) => h('span', { style: { flexGrow: String(n), background: c }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),
+        blocks.map(([l, n, c]) => h('span', { class: c.class, style: { flexGrow: String(n), ...c.style }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),
       h('ul', { class: 'ins-list' }, parts.map(row)),
       h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? 'Tap a row to see those bottles in your cellar.' : ''));
   };

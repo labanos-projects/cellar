@@ -32,3 +32,6 @@ a.ins-row:active { background: var(--rule); }
   padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--paper); border: 1px solid var(--rule); font-size: .9rem; }
 .only-clear { border: 0; background: none; font-size: 1rem; width: 32px; height: 32px; border-radius: 8px; color: var(--slate); cursor: pointer; }
 .only-clear:active { background: var(--rule); }
+
+/* Type view: parts wear the wine-type capsule colours (.cap-* in styles.css); "other" has no rule there. */
+.ins-swatch.cap-other, .ins-bar .cap-other { background: #8A8F94; }
