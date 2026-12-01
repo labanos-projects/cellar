@@ -44,6 +44,23 @@ function gemini_cfg_cache($key, $set = null) {
     return $set;
 }
 
+// Health check: the model's metadata (GET models/<model>) — no tokens, not billed. Says whether the key
+// and model name work, plus which generationConfig shapes are remembered.
+function gemini_ping() {
+    $t = microtime(true);
+    $ch = curl_init(GEMINI_API_BASE . '/models/' . rawurlencode(GEMINI_MODEL));
+    curl_setopt_array($ch, [CURLOPT_HTTPHEADER => ['x-goog-api-key: ' . GEMINI_API_KEY], CURLOPT_RETURNTRANSFER => true,
+                            CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 10]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    $res = json_decode((string)$raw, true);
+    return ['model' => GEMINI_MODEL, 'key_set' => gemini_ready(), 'http' => $code, 'ms' => (int)round((microtime(true) - $t) * 1000),
+            'error' => $res['error']['message'] ?? ($err ?: null), 'found' => $res['name'] ?? null,
+            'cfg' => @json_decode((string)@file_get_contents(__DIR__ . '/uploads/gemini_cfg.json'), true)];
+}
+
 function gemini_call_once($payload) {
     $url = GEMINI_API_BASE . '/models/' . rawurlencode(GEMINI_MODEL) . ':generateContent';
     $json = json_encode($payload);
@@ -96,11 +113,14 @@ function gemini_json($parts, $schema, $tools = null, $soft = false, $thinking = 
     // A shape we skipped may have become supported again: the cache entry expires after a day.
     if ($code === 400 && $start > 0) gemini_cfg_cache($ckey, 0);
     if ($code !== 200 || !$res) {
-        error_log("gemini: HTTP $code $err " . substr($msg, 0, 300));
+        $secs = (int)round($GLOBALS['GEMINI_STATS']['call_ms'] / 1000);
+        error_log("gemini: HTTP $code after {$secs}s $err " . substr($msg, 0, 300));
         if ($soft) return [null, $res ?: []];
+        // Say what went wrong, so a screenshot of the error is enough to tell a timeout from an outage.
         fail(502, $code === 429 ? 'Gemini rate limit or quota reached — try again in a minute.'
                : ($code === 400 || $code === 403 ? 'Gemini rejected the request: ' . substr($msg, 0, 160)
-               : 'Couldn’t reach Gemini — try again.'));
+               : ($code === 0 ? "Gemini didn’t answer in time ({$secs} s) — try again."
+               : "Couldn’t reach Gemini (HTTP $code" . ($msg !== '' ? ': ' . substr($msg, 0, 120) : '') . ') — try again.')));
     }
     $cand = $res['candidates'][0] ?? null;
     $text = '';
