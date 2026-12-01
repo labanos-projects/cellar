@@ -87,6 +87,72 @@ export async function vintageView(root, id) {
       ? [h('p', { class: 'note-text', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '0 0 4px' } }, v.my_note), v.my_note_at ? h('small', { class: 'hint' }, `Updated ${String(v.my_note_at).slice(0, 10)}`) : null]
       : h('p', { class: 'empty-inline' }, 'No note yet.')) : null;
 
+  // Ratings (behind the `ratings` flag): your own 100-point score (private) and expert scores (shared).
+  const num = (x) => String(Number(x)).replace('.', ',');
+  const myRatingSheet = () => {
+    const input = h('input', { type: 'text', inputmode: 'decimal', value: v.my_rating != null ? num(v.my_rating) : '', placeholder: 'e.g. 91' });
+    sheet('My rating', [h('label', { class: 'field' }, h('span', {}, 'Points out of 100'), input),
+      h('p', { class: 'hint' }, 'Only you see it. Empty it to remove.')],
+      { confirm: 'Save rating', onConfirm: async () => {
+        await api.saveMyRating(Number(id), input.value.trim() ? input.value.trim() : null);
+        toast(input.value.trim() ? 'Rating saved.' : 'Rating removed.');
+        reload();
+      } });
+  };
+  const expertSheet = async (r = null) => {
+    const list = await api.experts(spirit ? 'whisky' : 'wine').catch(() => []);
+    const pick = h('select', {}, [
+      ...list.map((e) => h('option', { value: e.id, selected: r?.expert_id === e.id },
+        `${e.name}${e.publication ? ` (${e.publication})` : ''}${e.scale === 20 ? ' · 20 pts' : ''}`)),
+      h('option', { value: 'new', selected: !r && !list.length }, 'New expert…')]);
+    const newName = h('input', { placeholder: 'e.g. Antonio Galloni', autocomplete: 'off' });
+    const newPub = h('input', { placeholder: 'e.g. Vinous', autocomplete: 'off' });
+    const newScale = h('select', {}, h('option', { value: 100 }, '100 points'), h('option', { value: 20 }, '20 points'));
+    const newFor = h('select', {}, h('option', { value: spirit ? 'whisky' : 'wine' }, spirit ? 'Whisky' : 'Wine'), h('option', { value: 'both' }, 'Wine and whisky'));
+    const newBox = h('div', { class: 'new-wine' },
+      h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Name'), newName), h('label', { class: 'field' }, h('span', {}, 'Publication'), newPub)),
+      h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Scale'), newScale), h('label', { class: 'field' }, h('span', {}, 'Rates'), newFor)));
+    const syncNew = () => { newBox.hidden = pick.value !== 'new'; };
+    pick.addEventListener('change', syncNew);
+    const score = h('input', { type: 'text', inputmode: 'decimal', value: r ? num(r.score) : '', placeholder: 'e.g. 91' });
+    const text = h('input', { value: r?.score_text || '', placeholder: 'e.g. 90-92' });
+    const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Source: issue, date, batch … (optional)' });
+    note.value = r?.note || '';
+    const del = r ? h('button', { type: 'button', class: 'link link-danger', onclick: async () => {
+      if (!confirm(`Delete ${r.expert}’s score?`)) return;
+      await api.deleteExpertRating(r.id); document.querySelector('dialog.sheet[open]')?.remove(); toast('Score deleted.'); reload();
+    } }, 'Delete this score') : null;
+    sheet(r ? `${r.expert}’s score` : 'Add expert rating', [
+      h('label', { class: 'field' }, h('span', {}, 'Expert'), pick), newBox,
+      h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Score'), score), h('label', { class: 'field' }, h('span', {}, 'As written'), text)),
+      h('label', { class: 'field' }, h('span', {}, 'Note'), note),
+      h('p', { class: 'hint' }, 'Expert scores are shared: everyone with this ' + (spirit ? 'whisky' : 'wine') + ' sees them.'), del],
+      { confirm: 'Save score', onConfirm: async () => {
+        const body = { vintage_id: Number(id), score: score.value.trim(), score_text: text.value, note: note.value };
+        if (pick.value === 'new') body.expert = { name: newName.value, publication: newPub.value, scale: Number(newScale.value), applies_to: newFor.value };
+        else body.expert_id = Number(pick.value);
+        await api.saveExpertRating(body);
+        toast('Score saved.');
+        reload();
+      } });
+    syncNew();
+  };
+  const ratingsBlock = has('ratings') ? h('section', { class: 'block ratings' },
+    h('div', { class: 'block-head' }, h('h2', {}, 'Ratings'),
+      h('button', { class: 'link', onclick: () => expertSheet() }, 'Add expert rating')),
+    h('ul', { class: 'bottles' },
+      h('li', { class: 'bottle' },
+        h('div', { class: 'bottle-main' }, h('span', {}, 'My rating'), h('small', {}, v.my_rating != null ? 'Only you see this' : 'Not rated yet')),
+        h('button', { class: 'btn btn-small', onclick: myRatingSheet, 'aria-label': 'Edit my rating' },
+          v.my_rating != null ? h('strong', {}, num(v.my_rating)) : 'Rate')),
+      (v.expert_ratings || []).map((r) => h('li', { class: 'bottle' },
+        h('div', { class: 'bottle-main' },
+          h('span', {}, r.expert, r.publication ? h('small', { style: { display: 'inline', marginLeft: '6px' } }, r.publication) : null),
+          r.note ? h('small', {}, r.note) : null),
+        h('button', { class: 'btn btn-small', onclick: () => expertSheet(r), 'aria-label': `Edit ${r.expert}’s score` },
+          h('strong', {}, r.score_text && r.score_text !== num(r.score) ? r.score_text : num(r.score)),
+          r.scale === 20 ? '/20' : ''))))) : null;
+
   const windowSheet = () => {
     const f = (name, label) => h('label', { class: 'field field-year' }, h('span', {}, label),
       h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: 2200, name, value: v[name] || '' }));
@@ -186,6 +252,7 @@ export async function vintageView(root, id) {
           linkedImg(img, linked ? 'is-linked' : '', (e) => { e.target.closest('.label-card')?.classList.remove('has-photo'); e.target.closest('.label-photo')?.remove(); })),
         linked ? h('small', { class: 'credit' }, creditHost) : null) : null),
     picActions,
+    ratingsBlock,
     noteBlock,
     // Whisky: the bottling details are what you look for first.
     spirit ? h('section', { class: 'block' },
