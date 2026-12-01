@@ -72,6 +72,10 @@ export const api = {
   vintage: (id) => call('GET', 'vintages.php', { query: { id } }),
   updateVintage: (id, b) => call('PUT', 'vintages.php', { query: { id }, body: b }),
   saveNote: (vintage_id, note) => call('POST', 'vintages.php', { query: { action: 'note' }, body: { vintage_id, note } }),
+  experts: (kind) => call('GET', 'vintages.php', { query: { action: 'experts', for: kind } }),
+  saveMyRating: (vintage_id, rating) => call('POST', 'vintages.php', { query: { action: 'my_rating' }, body: { vintage_id, rating } }),
+  saveExpertRating: (b) => call('POST', 'vintages.php', { query: { action: 'expert_rating' }, body: b }),
+  deleteExpertRating: (id) => call('POST', 'vintages.php', { query: { action: 'expert_rating_delete' }, body: { id } }),
 
   scan: (image, kind) => call('POST', 'scan.php', { body: kind ? { image, kind } : { image } }),
   lookUp: (text) => call('POST', 'scan.php', { body: { text } }),
