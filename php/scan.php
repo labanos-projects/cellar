@@ -48,7 +48,7 @@ $schema = [
     'properties' => [
         'producer'        => ['type' => 'string', 'description' => 'Winery / château / domaine / distillery, as printed. Empty if unreadable.'],
         'wine_name'       => ['type' => 'string', 'description' => 'Cuvée or bottling name without producer and vintage. Many labels have none (e.g. a Bordeaux château\'s main wine): then use the appellation without AOC/DOCG (e.g. "Saint-Émilion Grand Cru", "Puligny-Montrachet"). For spirits the expression (e.g. "16 Year Old"). Never "N/A" or empty when the producer is legible.'],
-        'vintage'         => ['type' => 'integer', 'description' => 'Harvest year on the label; 0 if not visible or non-vintage.'],
+        'vintage'         => ['type' => 'integer', 'description' => 'Harvest year on the label; for spirits the distilled year (only if printed as such, not the bottling or release year); 0 if not visible or non-vintage.'],
         'is_non_vintage'  => ['type' => 'boolean', 'description' => 'True only for explicitly non-vintage products (NV Champagne, most spirits).'],
         'kind'            => ['type' => 'string', 'enum' => ['wine', 'spirit']],
         'style'           => ['type' => 'string', 'enum' => STYLES],
@@ -60,20 +60,29 @@ $schema = [
         'grapes'          => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Grape varieties if printed or firmly established for this wine; empty for spirits'],
         'alcohol_pct'     => ['type' => 'number', 'description' => 'ABV from the label; 0 if not visible'],
         'size_ml'         => ['type' => 'integer', 'description' => 'Bottle size in ml from the label (75 cl = 750); 750 for wine / 700 for spirits if not shown'],
+        'bottler'         => ['type' => 'string', 'description' => 'Spirits only: independent bottler (e.g. Signatory, Gordon & MacPhail) when it is not the distillery itself; empty for official bottlings and wine'],
+        'spirit_type'     => ['type' => 'string', 'description' => 'Spirits only: e.g. Single malt, Blended, Single pot still, Bourbon, Rye; empty for wine'],
+        'age_years'       => ['type' => 'number', 'description' => 'Spirits only: age statement in years; 0 if none (NAS) or wine'],
+        'bottled_year'    => ['type' => 'integer', 'description' => 'Spirits only: year bottled or released if printed (e.g. a 2021 limited edition); 0 if not shown or wine'],
+        'cask'            => ['type' => 'string', 'description' => 'Spirits only: cask type or finish if stated (e.g. Oloroso sherry butt, Bourbon barrel); empty otherwise'],
+        'cask_no'         => ['type' => 'string', 'description' => 'Spirits only: cask number if printed; empty otherwise'],
+        'edition'         => ['type' => 'string', 'description' => 'Spirits only: series or edition (e.g. Cask Strength, Limited Edition, Springbank Society); empty otherwise'],
         'drink_from'      => ['type' => 'integer', 'description' => 'Estimated first year of the drinking window for this wine and vintage; 0 if unknown or not applicable'],
         'drink_until'     => ['type' => 'integer', 'description' => 'Estimated last year of the drinking window; 0 if unknown or not applicable'],
         'confidence'      => ['type' => 'string', 'enum' => ['high', 'medium', 'low'], 'description' => 'high when producer, wine and vintage are clearly legible'],
         'notes'           => ['type' => 'string', 'description' => 'One short sentence about anything uncertain; empty if nothing'],
     ],
     'required' => ['producer','wine_name','vintage','is_non_vintage','kind','style','country','region','subregion',
-                   'appellation','classification','grapes','alcohol_pct','size_ml','drink_from','drink_until','confidence','notes'],
+                   'appellation','classification','grapes','alcohol_pct','size_ml','bottler','spirit_type','age_years',
+                   'bottled_year','cask','cask_no','edition','drink_from','drink_until','confidence','notes'],
 ];
 $prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue the bottle in a private cellar app. "
         . "Read the label and fill every field. Use what is printed on the label, plus well-established facts about this "
         . "specific wine (for example its region or main grape when the appellation implies it). Never invent a vintage: "
         . "use 0 if no year is visible. Use an empty string for unknown text and 0 for unknown numbers. "
         . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
-        . "ageing potential, or 0 when there is no vintage or you can't judge. Keep names in their original language and spelling.";
+        . "ageing potential, or 0 when there is no vintage or you can't judge; always 0 for spirits, which don't age in the bottle. "
+        . "For spirits use the distillery as producer and fill the spirits-only fields from the label. Keep names in their original language and spelling.";
 
 if ($text === '') {
     [$label] = gemini_json([
@@ -98,7 +107,8 @@ if ($text === '') {
         . "(country, region, appellation, classification, grapes, typical ABV). Correct obvious misspellings to the real names. "
         . "Only use a vintage that was said; never guess one (0 if none). If you cannot identify a real product, fill what was said and set confidence to low. "
         . "Also pick out how many bottles, the price paid (and whether it is per bottle or for all of them), the currency and the shop, if mentioned. "
-        . "For drink_from/drink_until give a sensible drinking window for this wine and vintage, or 0 when there is no vintage or you can't judge. "
+        . "For drink_from/drink_until give a sensible drinking window for this wine and vintage, or 0 when there is no vintage or you can't judge (always 0 for spirits). "
+        . "For spirits use the distillery as producer and fill the spirits-only fields (bottler, type, age, bottled year, cask, edition) from what was said or what you confirm. "
         . "Use an empty string for unknown text and 0 for unknown numbers. Answer only with JSON matching the schema.";
     [$label] = gemini_json([['text' => $tprompt]], $schema, [['google_search' => new stdClass()]]);
     if (!is_array($label)) fail(502, 'Couldn’t work out which wine that is — try adding the producer or the region.');
@@ -118,6 +128,10 @@ $out = [
     'grapes' => array_values(array_filter(array_map('trim', (array)($label['grapes'] ?? [])))),
     'alcohol_pct' => (float)($label['alcohol_pct'] ?? 0) ?: null,
     'size_ml' => in_array($int('size_ml'), [187, 375, 500, 700, 750, 1000, 1500, 3000, 6000], true) ? $int('size_ml') : 750,
+    'bottler' => $str('bottler'), 'spirit_type' => $str('spirit_type'),
+    'age_years' => ($a = (float)($label['age_years'] ?? 0)) > 0 && $a < 100 ? $a : null,
+    'bottled_year' => ($b = $int('bottled_year')) >= 1800 && $b <= (int)date('Y') + 1 ? $b : null,
+    'cask' => $str('cask'), 'cask_no' => $str('cask_no'), 'edition' => $str('edition'),
     'drink_from' => $int('drink_from') ?: null, 'drink_until' => $int('drink_until') ?: null,
     'confidence' => in_array($label['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $label['confidence'] : 'low',
     'notes' => $str('notes'),
@@ -133,6 +147,10 @@ if ($text !== '') {
     ];
     $out['query'] = $text;
 }
+// Spirits don't get a drinking window, and whisky is always a spirit.
+if ($out['style'] === 'whisky') $out['kind'] = 'spirit';
+if ($out['kind'] === 'spirit') { $out['drink_from'] = $out['drink_until'] = null; }
+
 // Many labels (most Bordeaux châteaux) have no separate cuvée name. The model then sometimes
 // answers "", "N/A" or "Grand Vin" inconsistently, which left the confirm form with a blank
 // required field. Fall back to the appellation, then the region, so there is always a name.
@@ -164,7 +182,7 @@ if ($np !== '' || $nw !== '') {
         foreach (array_slice(array_values($tokens), 0, 6) as $t) {
             $likes[] = '(p.name LIKE ? OR w.name LIKE ?)'; array_push($params, "%$t%", "%$t%");
         }
-        $s = $pdo->prepare("SELECT w.id, w.name, w.style, w.region, w.country, w.appellation, p.name AS producer_name
+        $s = $pdo->prepare("SELECT w.id, w.name, w.kind, w.style, w.region, w.country, w.appellation, p.name AS producer_name
                             FROM cellar_wines w JOIN cellar_producers p ON p.id = w.producer_id
                             WHERE " . implode(' OR ', $likes) . " LIMIT 50");
         $s->execute($params);
@@ -174,7 +192,7 @@ if ($np !== '' || $nw !== '') {
             $score = (int)round($np !== '' ? 0.55 * $ps + 0.45 * $ws : $ws);
             if ($ps < 60 && $score < 70) continue;
             $matches[] = ['wine_id' => (int)$w['id'], 'producer_name' => $w['producer_name'], 'name' => $w['name'],
-                          'style' => $w['style'], 'region' => $w['region'], 'country' => $w['country'],
+                          'kind' => $w['kind'], 'style' => $w['style'], 'region' => $w['region'], 'country' => $w['country'],
                           'appellation' => $w['appellation'], 'score' => $score];
         }
         usort($matches, fn($a, $b) => $b['score'] <=> $a['score']);
