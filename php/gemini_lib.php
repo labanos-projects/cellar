@@ -7,7 +7,20 @@ function gemini_ready() {
 }
 
 // POST models/<model>:generateContent. Returns [http code, decoded body|null, curl error].
+// A rate limit or overload (429/500/503) that comes back quickly is retried twice (after 5 s and 12 s),
+// so a burst of lookups doesn't simply give up. Slow failures aren't retried (the request's time budget).
 function gemini_call($payload) {
+    foreach ([0, 5, 12] as $wait) {
+        if ($wait) sleep($wait);
+        $t = microtime(true);
+        [$code, $res, $err] = gemini_call_once($payload);
+        if (!in_array($code, [429, 500, 503], true) || microtime(true) - $t > 20) break;
+        error_log("gemini: HTTP $code, retrying");
+    }
+    return [$code, $res, $err];
+}
+
+function gemini_call_once($payload) {
     $url = GEMINI_API_BASE . '/models/' . rawurlencode(GEMINI_MODEL) . ':generateContent';
     $json = json_encode($payload);
     $headers = ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY];
@@ -111,4 +124,13 @@ function spirit_details($w) {
     $out = [];
     foreach ($lines as $k => $v) if ((string)$v !== '') $out[] = "- $k: $v";
     return implode("\n", $out);
+}
+
+// Non-Scotch whisky (Danish, Japanese, Irish …) is mostly sold at home and by the distillery itself,
+// so point the search there first. Empty for Scotland / unknown.
+function spirit_where($w) {
+    $c = trim((string)($w['country'] ?? ''));
+    if ($c === '' || strcasecmp($c, 'Scotland') === 0) return '';
+    return "This is a whisky from $c: check whisky shops in $c and the distillery's own webshop first"
+         . (strcasecmp($c, 'Denmark') === 0 ? ' (Danish shops show prices in DKK incl. moms)' : '') . ". ";
 }
