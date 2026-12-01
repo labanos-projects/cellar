@@ -11,6 +11,7 @@ import { scanView } from './views/scan.js';
 import { watchlistView } from './views/watchlist.js';
 import { moreView } from './views/more.js';
 import { featuresView } from './views/features.js';
+import { insightsView } from './views/insights.js';
 import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
@@ -26,6 +27,7 @@ const routes = [
   [/^\/more$/, moreView, 'more'],
   [/^\/history$/, historyView, 'more'],
   [/^\/features$/, featuresView, 'more'],
+  [/^\/insights$/, insightsView, 'more'],
 ];
 
 const TABS = [

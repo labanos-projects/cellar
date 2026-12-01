@@ -7,6 +7,12 @@ import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, ori
 // Remembered for the session so going back to the list keeps your filters.
 const state = { q: '', style: '', sort: 'producer' };
 
+// Open the cellar list with a filter set (used by Insights: tap a part to see those bottles).
+export function filterCellar({ q = '', style = '' } = {}) {
+  state.q = q || ''; state.style = style || '';
+  location.hash = '#/';
+}
+
 const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage'], ['age', 'Age (whisky)']];
 const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
 
