@@ -101,19 +101,43 @@ export async function vintageView(root, id) {
   };
   const expertSheet = async (r = null) => {
     const list = await api.experts(spirit ? 'whisky' : 'wine').catch(() => []);
-    const pick = h('select', {}, [
-      ...list.map((e) => h('option', { value: e.id, selected: r?.expert_id === e.id },
-        `${e.name}${e.publication ? ` (${e.publication})` : ''}${e.scale === 20 ? ' · 20 pts' : ''}`)),
-      h('option', { value: 'new', selected: !r && !list.length }, 'New expert…')]);
+    // Search-as-you-type: up to 6 suggestions (name or publication), or "Add … as a new expert".
+    const fold = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    let chosen = r ? list.find((e) => e.id === r.expert_id) || null : null; // an expert, 'new', or null
+    const who = h('input', { type: 'search', value: r?.expert || '', placeholder: 'Search experts, e.g. Suckling or Vinous', autocomplete: 'off' });
+    const picked = h('small', { class: 'hint' });
+    const sugg = h('div', { class: 'release-pick', role: 'listbox', 'aria-label': 'Experts' });
     const newName = h('input', { placeholder: 'e.g. Antonio Galloni', autocomplete: 'off' });
     const newPub = h('input', { placeholder: 'e.g. Vinous', autocomplete: 'off' });
     const newScale = h('select', {}, h('option', { value: 100 }, '100 points'), h('option', { value: 20 }, '20 points'));
     const newFor = h('select', {}, h('option', { value: spirit ? 'whisky' : 'wine' }, spirit ? 'Whisky' : 'Wine'), h('option', { value: 'both' }, 'Wine and whisky'));
-    const newBox = h('div', { class: 'new-wine' },
+    const newBox = h('div', { class: 'new-wine', hidden: true },
       h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Name'), newName), h('label', { class: 'field' }, h('span', {}, 'Publication'), newPub)),
       h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Scale'), newScale), h('label', { class: 'field' }, h('span', {}, 'Rates'), newFor)));
-    const syncNew = () => { newBox.hidden = pick.value !== 'new'; };
-    pick.addEventListener('change', syncNew);
+    const describe = (e) => [e.publication, e.scale === 20 ? '20-point scale' : null].filter(Boolean).join(' · ');
+    const choose = (e) => {
+      chosen = e;
+      newBox.hidden = e !== 'new';
+      if (e === 'new') { newName.value = who.value.trim(); picked.textContent = 'New expert — add the details below.'; }
+      else if (e) { who.value = e.name; picked.textContent = describe(e); }
+      else picked.textContent = '';
+      sugg.replaceChildren();
+    };
+    const suggest = () => {
+      const q = fold(who.value.trim());
+      const exact = list.find((e) => fold(e.name) === q);
+      if (exact) { choose(exact); return; }
+      chosen = null; newBox.hidden = true; picked.textContent = '';
+      if (!q) { sugg.replaceChildren(); return; }
+      const hits = list.filter((e) => fold(e.name).includes(q) || fold(e.publication).includes(q)).slice(0, 6);
+      sugg.replaceChildren(
+        ...hits.map((e) => h('button', { type: 'button', class: 'release-opt', role: 'option', onclick: () => choose(e) },
+          h('span', {}, e.name), h('small', {}, describe(e)))),
+        h('button', { type: 'button', class: 'release-opt', role: 'option', onclick: () => choose('new') },
+          h('span', {}, `+ Add “${who.value.trim()}” as a new expert`)));
+    };
+    who.addEventListener('input', suggest);
+    if (chosen) picked.textContent = describe(chosen);
     const score = h('input', { type: 'text', inputmode: 'decimal', value: r ? num(r.score) : '', placeholder: 'e.g. 91' });
     const text = h('input', { value: r?.score_text || '', placeholder: 'e.g. 90-92' });
     const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Source: issue, date, batch … (optional)' });
@@ -123,19 +147,19 @@ export async function vintageView(root, id) {
       await api.deleteExpertRating(r.id); document.querySelector('dialog.sheet[open]')?.remove(); toast('Score deleted.'); reload();
     } }, 'Delete this score') : null;
     sheet(r ? `${r.expert}’s score` : 'Add expert rating', [
-      h('label', { class: 'field' }, h('span', {}, 'Expert'), pick), newBox,
+      h('label', { class: 'field' }, h('span', {}, 'Expert'), who, picked), sugg, newBox,
       h('div', { class: 'grid-2' }, h('label', { class: 'field' }, h('span', {}, 'Score'), score), h('label', { class: 'field' }, h('span', {}, 'As written'), text)),
       h('label', { class: 'field' }, h('span', {}, 'Note'), note),
       h('p', { class: 'hint' }, 'Expert scores are shared: everyone with this ' + (spirit ? 'whisky' : 'wine') + ' sees them.'), del],
       { confirm: 'Save score', onConfirm: async () => {
         const body = { vintage_id: Number(id), score: score.value.trim(), score_text: text.value, note: note.value };
-        if (pick.value === 'new') body.expert = { name: newName.value, publication: newPub.value, scale: Number(newScale.value), applies_to: newFor.value };
-        else body.expert_id = Number(pick.value);
+        if (chosen === 'new') body.expert = { name: newName.value, publication: newPub.value, scale: Number(newScale.value), applies_to: newFor.value };
+        else if (chosen) body.expert_id = chosen.id;
+        else throw new Error(who.value.trim() ? 'Pick an expert from the suggestions, or add them as a new expert.' : 'Search for the expert first.');
         await api.saveExpertRating(body);
         toast('Score saved.');
         reload();
       } });
-    syncNew();
   };
   const ratingsBlock = has('ratings') ? h('section', { class: 'block ratings' },
     h('div', { class: 'block-head' }, h('h2', {}, 'Ratings'),
