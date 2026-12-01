@@ -11,13 +11,37 @@ function gemini_ready() {
 // so a burst of lookups doesn't simply give up. Slow failures aren't retried (the request's time budget).
 function gemini_call($payload) {
     foreach ([0, 5, 12] as $wait) {
-        if ($wait) sleep($wait);
+        if ($wait) { sleep($wait); gemini_stat('wait_ms', $wait * 1000); }
         $t = microtime(true);
         [$code, $res, $err] = gemini_call_once($payload);
+        $ms = (int)round((microtime(true) - $t) * 1000);
+        gemini_stat('calls', 1); gemini_stat('call_ms', $ms);
+        $GLOBALS['GEMINI_STATS']['codes'][] = $code;
+        $u = $res['usageMetadata'] ?? [];
+        gemini_stat('thoughts_tokens', (int)($u['thoughtsTokenCount'] ?? 0));
+        gemini_stat('output_tokens', (int)($u['candidatesTokenCount'] ?? 0));
+        gemini_stat('input_tokens', (int)($u['promptTokenCount'] ?? 0));
         if (!in_array($code, [429, 500, 503], true) || microtime(true) - $t > 20) break;
         error_log("gemini: HTTP $code, retrying");
     }
     return [$code, $res, $err];
+}
+
+// Timing/usage of this request's Gemini calls (for scan.php's `timing` and a Server-Timing header).
+$GLOBALS['GEMINI_STATS'] = ['calls' => 0, 'call_ms' => 0, 'wait_ms' => 0, 'thoughts_tokens' => 0,
+                            'output_tokens' => 0, 'input_tokens' => 0, 'codes' => []];
+function gemini_stat($k, $n) { $GLOBALS['GEMINI_STATS'][$k] += $n; }
+
+// Which generationConfig shape the API accepts (0 = responseFormat, 1 = responseJsonSchema, 2 = free text),
+// remembered per tools/no-tools so a refused shape costs a round trip once a day, not on every call.
+function gemini_cfg_cache($key, $set = null) {
+    $f = __DIR__ . '/uploads/gemini_cfg.json';
+    $c = @json_decode((string)@file_get_contents($f), true) ?: [];
+    if ($set === null) return (isset($c[$key]) && $c[$key]['at'] > time() - 86400) ? (int)$c[$key]['i'] : 0;
+    if (($c[$key]['i'] ?? -1) === $set && $c[$key]['at'] > time() - 3600) return $set;
+    $c[$key] = ['i' => $set, 'at' => time()];
+    if (is_dir(dirname($f))) @file_put_contents($f, json_encode($c), LOCK_EX);
+    return $set;
 }
 
 function gemini_call_once($payload) {
@@ -47,23 +71,30 @@ function gemini_call_once($payload) {
 // to responseMimeType + responseJsonSchema, then (with tools, if structured output is refused)
 // to plain text with JSON parsed out of it. Returns [decoded array, full response]; fail()s on error.
 // $soft: on an API error return [null, $res] instead of failing the request (for best-effort lookups).
-function gemini_json($parts, $schema, $tools = null, $soft = false) {
-    $base = ['thinkingConfig' => ['thinkingLevel' => 'LOW']];
+// $thinking: Gemini thinkingLevel (MINIMAL | LOW | MEDIUM | HIGH).
+function gemini_json($parts, $schema, $tools = null, $soft = false, $thinking = 'LOW') {
+    $base = ['thinkingConfig' => ['thinkingLevel' => $thinking]];
     $configs = [
         $base + ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]]],
         $base + ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema],
     ];
     if ($tools) $configs[] = $base; // last resort: free text, JSON asked for in the prompt
     $msg = '';
+    $ckey = $tools ? 'tools' : 'plain';
+    $start = min(gemini_cfg_cache($ckey), count($configs) - 1);
     foreach ($configs as $i => $cfg) {
+        if ($i < $start) continue;
         $payload = ['contents' => [['role' => 'user', 'parts' => $parts]], 'generationConfig' => $cfg];
         if ($tools) $payload['tools'] = $tools;
         [$code, $res, $err] = gemini_call($payload);
         $msg = $res['error']['message'] ?? '';
         $last = $i === count($configs) - 1;
         if ($code === 400 && !$last && preg_match('/responseFormat|responseJsonSchema|Unknown name|Invalid JSON payload|not supported|tool/i', $msg)) continue;
+        if ($code === 200) gemini_cfg_cache($ckey, $i);
         break;
     }
+    // A shape we skipped may have become supported again: the cache entry expires after a day.
+    if ($code === 400 && $start > 0) gemini_cfg_cache($ckey, 0);
     if ($code !== 200 || !$res) {
         error_log("gemini: HTTP $code $err " . substr($msg, 0, 300));
         if ($soft) return [null, $res ?: []];

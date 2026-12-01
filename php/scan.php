@@ -8,6 +8,7 @@
 // Nothing is written to the catalogue here; the app does that after you confirm.
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/gemini_lib.php';
+$T0 = microtime(true);
 $user = require_user($pdo);
 if (method() !== 'POST') fail(405, 'Method not allowed');
 if (!gemini_ready()) {
@@ -16,6 +17,12 @@ if (!gemini_ready()) {
 @set_time_limit(90);
 
 $in = body();
+$timing = [];
+$lap = function ($k) use (&$timing, &$T0) { $t = microtime(true); $timing[$k] = (int)round(($t - $T0) * 1000); $T0 = $t; };
+$lap('start');
+// Admins can try another Gemini thinking level when comparing speed: {thinking: 'MINIMAL'|'LOW'|'MEDIUM'}.
+$thinking = 'LOW';
+if (!empty($user['is_admin']) && in_array($in['thinking'] ?? '', ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'], true)) $thinking = $in['thinking'];
 $text = trim(preg_replace('/\s+/u', ' ', (string)($in['text'] ?? '')));
 $photo_url = null;
 if ($text !== '') {
@@ -39,6 +46,7 @@ if ($text !== '') {
         $base  = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
         $photo_url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . "$base/uploads/labels/$name";
     }
+    $lap('photo');
 }
 
 // ── 2. Ask Gemini to identify the bottle ──────────────────────────────────────────
@@ -76,19 +84,28 @@ $schema = [
                    'appellation','classification','grapes','alcohol_pct','size_ml','bottler','spirit_type','age_years',
                    'bottled_year','cask','cask_no','edition','drink_from','drink_until','confidence','notes'],
 ];
+// Spirit-only fields are only asked for when this user has whisky on: every extra field is output the
+// model has to write (and think about) on every scan, and the app ignores them with the flag off.
+$whisky = feature_on($pdo, $user, 'whisky');
+if (!$whisky) {
+    $spirit_only = ['bottler', 'spirit_type', 'age_years', 'bottled_year', 'cask', 'cask_no', 'edition'];
+    $schema['properties'] = array_diff_key($schema['properties'], array_flip($spirit_only));
+    $schema['required'] = array_values(array_diff($schema['required'], $spirit_only));
+}
 $prompt = "This is a photo of a wine or spirits bottle label, taken to catalogue the bottle in a private cellar app. "
         . "Read the label and fill every field. Use what is printed on the label, plus well-established facts about this "
         . "specific wine (for example its region or main grape when the appellation implies it). Never invent a vintage: "
         . "use 0 if no year is visible. Use an empty string for unknown text and 0 for unknown numbers. "
         . "For drink_from/drink_until give a sensible drinking window for this wine and vintage based on its typical "
         . "ageing potential, or 0 when there is no vintage or you can't judge; always 0 for spirits, which don't age in the bottle. "
-        . "For spirits use the distillery as producer and fill the spirits-only fields from the label. Keep names in their original language and spelling.";
+        . ($whisky ? "For spirits use the distillery as producer and fill the spirits-only fields from the label. " : "For spirits use the distillery as producer. ")
+        . "Keep names in their original language and spelling.";
 
 if ($text === '') {
     [$label] = gemini_json([
         ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($bin)]],
         ['text' => $prompt],
-    ], $schema);
+    ], $schema, null, false, $thinking);
     if (!is_array($label)) fail(502, 'Couldn’t read the label from that photo. Try again closer, straight on and in good light.');
 } else {
     // Typed or spoken: also pick out what was said about this purchase.
@@ -110,10 +127,11 @@ if ($text === '') {
         . "For drink_from/drink_until give a sensible drinking window for this wine and vintage, or 0 when there is no vintage or you can't judge (always 0 for spirits). "
         . "For spirits use the distillery as producer and fill the spirits-only fields (bottler, type, age, bottled year, cask, edition) from what was said or what you confirm. "
         . "Use an empty string for unknown text and 0 for unknown numbers. Answer only with JSON matching the schema.";
-    [$label] = gemini_json([['text' => $tprompt]], $schema, [['google_search' => new stdClass()]]);
+    [$label] = gemini_json([['text' => $tprompt]], $schema, [['google_search' => new stdClass()]], false, $thinking);
     if (!is_array($label)) fail(502, 'Couldn’t work out which wine that is — try adding the producer or the region.');
 }
 
+$lap('gemini');
 // Normalise so the app can rely on types.
 $str = fn($k) => trim((string)($label[$k] ?? ''));
 $int = fn($k) => (int)($label[$k] ?? 0);
@@ -212,4 +230,12 @@ if ($np !== '' || $nw !== '') {
     }
 }
 
-out(['label' => $out, 'matches' => $matches, 'photo_url' => $photo_url, 'model' => GEMINI_MODEL]);
+$lap('match');
+// Where the time went, for spotting slow scans (also as Server-Timing for the browser's network panel).
+$g = $GLOBALS['GEMINI_STATS'];
+$timing += ['gemini_calls' => $g['calls'], 'gemini_http' => $g['codes'], 'retry_wait_ms' => $g['wait_ms'],
+            'thoughts_tokens' => $g['thoughts_tokens'], 'output_tokens' => $g['output_tokens'],
+            'input_tokens' => $g['input_tokens'], 'thinking' => $thinking, 'total' => array_sum(array_intersect_key($timing, array_flip(['start', 'photo', 'gemini', 'match'])))];
+header('Server-Timing: ' . implode(', ', array_map(fn($k) => "$k;dur={$timing[$k]}", array_filter(['start', 'photo', 'gemini', 'match'], fn($k) => isset($timing[$k])))));
+error_log('scan timing: ' . json_encode($timing));
+out(['label' => $out, 'matches' => $matches, 'photo_url' => $photo_url, 'model' => GEMINI_MODEL, 'timing' => $timing]);
