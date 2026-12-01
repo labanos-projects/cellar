@@ -2,6 +2,7 @@
 // The logged-in user's bottles — one row per physical bottle.
 //
 //   GET  bottles.php                       → cellar summary, one row per vintage+size with count
+//        (incl. grapes: 'Nebbiolo' or 'Merlot|Cabernet Franc', largest share first)
 //        ?status=in_cellar (default) | consumed | gifted | sold | lost | removed (= not in cellar) | all
 //        ?vintage_id=…  ?location_id=…  ?style=…  ?q=…
 //   GET  bottles.php?view=list [same filters] → individual bottles
@@ -48,7 +49,7 @@ function own_bottle($pdo, $id, $uid) {
 $method = method();
 $action = $_GET['action'] ?? '';
 
-// ── Read ────────────────────────────────────────────────────────────────────────────
+// ── Read ────────────────────────────────────────────────────────────────────────────────
 if ($method === 'GET') {
     if (isset($_GET['id'])) out(own_bottle($pdo, (int)$_GET['id'], $uid));
 
@@ -85,6 +86,9 @@ if ($method === 'GET') {
                        w.id AS wine_id, w.name AS wine_name, w.style, w.kind, w.spirit_type, w.bottler,
                        w.country, w.region, w.appellation,
                        p.name AS producer_name, b.size_ml,
+                       (SELECT GROUP_CONCAT(g.name ORDER BY wg.percent DESC, g.name SEPARATOR '|')
+                          FROM cellar_wine_grapes wg JOIN cellar_grapes g ON g.id = wg.grape_id
+                         WHERE wg.wine_id = w.id) AS grapes,
                        COUNT(*) AS bottles,
                        ROUND(AVG(b.purchase_price), 2) AS avg_purchase_price,
                        GROUP_CONCAT(DISTINCT b.purchase_currency) AS currencies,
@@ -146,7 +150,7 @@ if ($method === 'POST' && $action === 'delete') {
     out(['deleted' => $ids]);
 }
 
-// ── Add bottles ─────────────────────────────────────────────────────────────────────────
+// ── Add bottles ─────────────────────────────────────────────────────────────────────────────────
 if ($method === 'POST') {
     $d = body();
     $pdo->beginTransaction();
@@ -186,7 +190,7 @@ if ($method === 'POST') {
     out(['ids' => $ids, 'vintage_id' => $vintage_id], 201);
 }
 
-// ── Edit one bottle ─────────────────────────────────────────────────────────────────────
+// ── Edit one bottle ───────────────────────────────────────────────────────────────────────────────
 if ($method === 'PUT') {
     $id = (int)($_GET['id'] ?? 0);
     $b  = own_bottle($pdo, $id, $uid);

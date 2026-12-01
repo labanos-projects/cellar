@@ -14,6 +14,7 @@
 
 const FEATURES = [
     'whisky' => 'Whisky: spirit-specific fields (distillery, age, cask, ABV …) and whisky in the cellar',
+    'insights' => 'Insights (More → Insights): how the cellar splits by type, country, grapes, region …',
 ];
 
 // The app sends its version (package.json) as X-App-Version. NULL when missing or odd.
