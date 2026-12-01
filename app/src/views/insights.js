@@ -5,7 +5,7 @@ import { styleLabel, windowStatus, isSpirit } from '../wine.js';
 import { filterCellar } from './cellar.js';
 import '../insights.css';
 
-// Insights (behind the `insights` flag): how the bottles in the cellar split — by type, country, grapes …
+// Insights: how the bottles in the cellar split — by type, country, grapes …
 // for wine, and by region, distillery, age … for whisky. Counted in bottles (not %): a thin bar shows the
 // whole at a glance, the list under it gives every part with its bottle count. Tap a row to see those
 // bottles in the cellar list (where the cellar search can find them).
@@ -75,7 +75,6 @@ function split(rows, [, , value, order, filter, field]) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export async function insightsView(root) {
-  if (!has('insights')) { location.hash = '#/'; return; }
   const all = await api.cellar();
   const byKind = { wine: all.filter((r) => !isSpirit(r)), spirit: all.filter((r) => isSpirit(r)) };
   const kinds = has('whisky') && byKind.spirit.length ? ['wine', 'spirit'] : ['wine'];

@@ -1,6 +1,5 @@
 import { h, mount, debounce, clearable } from '../dom.js';
 import { api, session } from '../api.js';
-import { has } from '../features.js';
 import '../insights.css';
 import '../whisky.css';
 import '../search.css';
@@ -81,8 +80,8 @@ export async function cellarView(root) {
       h('div', {},
         h('h1', { class: 'title' }, 'Cellar'),
         h('p', { class: 'subtitle subtitle-row' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`,
-          // Insights (behind the flag): how those bottles split by type, country, grapes …
-          total && has('insights') ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Cellar insights', title: 'Cellar insights' }, insightsIcon()) : null)),
+          // Insights: how those bottles split by type, country, grapes …
+          total ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Cellar insights', title: 'Cellar insights' }, insightsIcon()) : null)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
     allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     onlyBanner(),

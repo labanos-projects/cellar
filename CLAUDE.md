@@ -56,7 +56,14 @@ User data (owned by `users.id`, always filtered by the session user):
 - `cellar_bottles` — **one row per physical bottle**: vintage, size, location/position,
   purchase price/currency/date/vendor, `status` (in_cellar, consumed, gifted, sold, lost).
   Taking a bottle out sets status + `removed_at` — rows are kept as history.
-- `cellar_tastings` — personal notes/ratings (100-pt), optionally tied to a bottle. No endpoint yet.
+- `cellar_tastings` — personal notes/ratings (100-pt), optionally tied to a bottle. No endpoint yet (unused; see below).
+- `cellar_notes` — **my note**: one private note per user × vintage (wine page "My note"), kept after the bottles are gone.
+- `cellar_my_ratings` — **my rating**: private 100-point score per user × vintage (half points, comma decimal accepted).
+- `cellar_experts` + `cellar_expert_ratings` — **expert scores, shared** with everyone: experts (name unique, `applies_to`
+  wine|whisky|both, `scale` 100|20, publication), one score per vintage × expert (+ `score_text` as written, e.g. "95-97",
+  note, `added_by`). Anyone can add an expert from the rating sheet (search with suggestions → "Add … as a new expert").
+  The wine page shows My rating + the top 3 expert scores (best first, score/scale), the rest behind "Show N more".
+  All via `vintages.php` (`action=note|experts|my_rating|expert_rating|expert_rating_delete`).
 - `cellar_watchlist` — wines followed in shops, owned or not: `vintage_id` NULL = any vintage, optional
   `target_price` (DKK/bottle) + note, and what the last check noticed (`flags`, `last_offer_count`,
   `latest_vintage_seen`).
@@ -89,7 +96,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (first flag: `whisky`, off). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky` is the only live flag; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -176,6 +183,9 @@ changes as guarded `ALTER`s in try/catch, like di).
 
 ## Navigation & watchlist
 - Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk, Features for admins, app version and log out).
+- **Cellar insights** (`#/insights`, `views/insights.js`): icon button next to the bottle count on the Cellar tab. Bottle counts
+  split by type/country/region/grapes/drinking window (wine) and region/country/distillery/type/age/bottling (whisky);
+  "Not set" rows open the cellar filtered to bottles missing that field (`filterCellar({missing})`).
 - Watch from the wine page (☆ Watch, this vintage or any vintage), from the scan/look-up confirm screen
   ("Watch instead"), or from the Watchlist's + (look-up in watch mode: `lookUp(text, { watch: true })`).
 - **Manual refresh only** for now: "Check prices" runs `watchlist.php?action=check` one entry at a time
