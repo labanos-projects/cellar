@@ -69,6 +69,24 @@ export async function vintageView(root, id) {
     } });
   };
 
+  // My note (behind the `notes` flag): private to you, one per wine/bottling, stays when the bottles are gone.
+  const noteSheet = () => {
+    const text = h('textarea', { rows: 6, maxlength: 4000, placeholder: 'Where you bought it, what to pair it with, how it tasted…' }, v.my_note || '');
+    text.value = v.my_note || '';
+    sheet(v.my_note ? 'Edit my note' : 'Add a note', [text, h('p', { class: 'hint' }, 'Only you can see it. Empty it to delete.')],
+      { confirm: 'Save note', onConfirm: async () => {
+        await api.saveNote(Number(id), text.value);
+        toast(text.value.trim() ? 'Note saved.' : 'Note deleted.');
+        reload();
+      } });
+  };
+  const noteBlock = has('notes') ? h('section', { class: 'block my-note' },
+    h('div', { class: 'block-head' }, h('h2', {}, 'My note'),
+      h('button', { class: 'link', onclick: noteSheet }, v.my_note ? 'Edit' : 'Add')),
+    v.my_note
+      ? [h('p', { class: 'note-text', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '0 0 4px' } }, v.my_note), v.my_note_at ? h('small', { class: 'hint' }, `Updated ${String(v.my_note_at).slice(0, 10)}`) : null]
+      : h('p', { class: 'empty-inline' }, 'No note yet.')) : null;
+
   const windowSheet = () => {
     const f = (name, label) => h('label', { class: 'field field-year' }, h('span', {}, label),
       h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: 2200, name, value: v[name] || '' }));
@@ -168,6 +186,7 @@ export async function vintageView(root, id) {
           linkedImg(img, linked ? 'is-linked' : '', (e) => { e.target.closest('.label-card')?.classList.remove('has-photo'); e.target.closest('.label-photo')?.remove(); })),
         linked ? h('small', { class: 'credit' }, creditHost) : null) : null),
     picActions,
+    noteBlock,
     // Whisky: the bottling details are what you look for first.
     spirit ? h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h2', {}, 'About this bottling'),

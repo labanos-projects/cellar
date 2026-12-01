@@ -11,7 +11,7 @@
 
 function run_migrations($pdo) {
 
-    // ── Auth ───────────────────────────────────────────────────────────────────
+    // ── Auth ─────────────────────────────────────────────────────────────────────────
     // Logins use the shared `users` table (same email/password as investtracker),
     // but sessions live here so logging into the cellar doesn't rotate
     // users.api_token and log you out of investtracker. Only a SHA-256 of the
@@ -25,7 +25,7 @@ function run_migrations($pdo) {
         CONSTRAINT fk_cs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    // ── Catalogue (shared metadata) ───────────────────────────────────────────
+    // ── Catalogue (shared metadata) ─────────────────────────────────────────────
     // Winery / château / distillery.
     $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_producers (
         id          INT AUTO_INCREMENT PRIMARY KEY,
@@ -118,7 +118,7 @@ function run_migrations($pdo) {
         CONSTRAINT fk_price_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    // ── User data ─────────────────────────────────────────────────────────
+    // ── User data ─────────────────────────────────────────────────────────────────
     // Where bottles are kept: "Vinkøleskab", "Kælder – reol A", "Lager hos X".
     $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_locations (
         id           INT AUTO_INCREMENT PRIMARY KEY,
@@ -269,6 +269,18 @@ function run_migrations($pdo) {
         updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (feature_key, user_id),
         CONSTRAINT fk_featureuser_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Personal notes: one per user per vintage (wine + year / whisky bottling). Private to that user,
+    // kept when the bottles are gone. An empty note is deleted rather than stored.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_notes (
+        user_id     INT NOT NULL,
+        vintage_id  INT NOT NULL,
+        note        TEXT NOT NULL,
+        updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, vintage_id),
+        CONSTRAINT fk_note_user    FOREIGN KEY (user_id)    REFERENCES users(id)           ON DELETE CASCADE,
+        CONSTRAINT fk_note_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
     // ── Later changes (guarded, idempotent) ───────────────────────────────
