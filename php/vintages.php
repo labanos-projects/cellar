@@ -5,8 +5,8 @@
 //        (spirits: vintage = distilled year; bottled_year, age_years, alcohol_pct, cask_no pick the release)
 //   PUT  vintages.php?id=1 {drink_from, …}  → update
 //   POST vintages.php?action=note {vintage_id, note}  → your own note on it (empty = delete) → {my_note, my_note_at}
-//        (behind the `notes` flag; GET includes my_note / my_note_at for the logged-in user)
-//   Ratings (behind the `ratings` flag; GET also includes my_rating and expert_ratings[]):
+//        (GET includes my_note / my_note_at for the logged-in user)
+//   Ratings (GET also includes my_rating and expert_ratings[]):
 //   GET  vintages.php?action=experts&for=wine|whisky  → experts that rate that kind (incl. 'both')
 //   POST vintages.php?action=my_rating {vintage_id, rating}  → your own 0–100 rating (null/'' = remove)
 //   POST vintages.php?action=expert_rating {vintage_id, expert_id | expert:{name, applies_to, scale, publication},
@@ -51,7 +51,6 @@ function score_value($v, $max, $what) {
 
 $action = $_GET['action'] ?? '';
 if (in_array($action, ['experts', 'my_rating', 'expert_rating', 'expert_rating_delete'], true)) {
-    require_feature($pdo, $user, 'ratings');
     if ($action === 'experts') {
         $for = in_array($_GET['for'] ?? '', ['wine', 'whisky'], true) ? $_GET['for'] : null;
         $s = $pdo->prepare("SELECT id, name, applies_to, scale, publication FROM cellar_experts
@@ -114,7 +113,6 @@ if (in_array($action, ['experts', 'my_rating', 'expert_rating', 'expert_rating_d
 
 if (($_GET['action'] ?? '') === 'note') {
     if (method() !== 'POST') fail(405, 'Method not allowed');
-    require_feature($pdo, $user, 'notes');
     $d = body();
     $vid = (int)($d['vintage_id'] ?? 0);
     if (!$vid || !load_vintage($pdo, $vid)) fail(404, 'vintage not found');
@@ -145,7 +143,7 @@ switch (method()) {
         $v = load_vintage($pdo, (int)($_GET['id'] ?? 0));
         if (!$v) fail(404, 'vintage not found');
         $v += my_note($pdo, $user['id'], (int)$v['id']);
-        if (feature_on($pdo, $user, 'ratings')) $v += ratings_of($pdo, $user['id'], (int)$v['id']);
+        $v += ratings_of($pdo, $user['id'], (int)$v['id']);
         out($v);
 
     case 'POST':

@@ -69,7 +69,7 @@ export async function vintageView(root, id) {
     } });
   };
 
-  // My note (behind the `notes` flag): private to you, one per wine/bottling, stays when the bottles are gone.
+  // My note: private to you, one per wine/bottling, stays when the bottles are gone.
   const noteSheet = () => {
     const text = h('textarea', { rows: 6, maxlength: 4000, placeholder: 'Where you bought it, what to pair it with, how it tasted…' }, v.my_note || '');
     text.value = v.my_note || '';
@@ -80,14 +80,14 @@ export async function vintageView(root, id) {
         reload();
       } });
   };
-  const noteBlock = has('notes') ? h('section', { class: 'block my-note' },
+  const noteBlock = h('section', { class: 'block my-note' },
     h('div', { class: 'block-head' }, h('h2', {}, 'My note'),
       h('button', { class: 'link', onclick: noteSheet }, v.my_note ? 'Edit' : 'Add')),
     v.my_note
       ? [h('p', { class: 'note-text', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '0 0 4px' } }, v.my_note), v.my_note_at ? h('small', { class: 'hint' }, `Updated ${String(v.my_note_at).slice(0, 10)}`) : null]
-      : h('p', { class: 'empty-inline' }, 'No note yet.')) : null;
+      : h('p', { class: 'empty-inline' }, 'No note yet.'));
 
-  // Ratings (behind the `ratings` flag): your own 100-point score (private) and expert scores (shared).
+  // Ratings: your own 100-point score (private) and expert scores (shared).
   const num = (x) => String(Number(x)).replace('.', ',');
   const myRatingSheet = () => {
     const input = h('input', { type: 'text', inputmode: 'decimal', value: v.my_rating != null ? num(v.my_rating) : '', placeholder: 'e.g. 91' });
@@ -164,7 +164,7 @@ export async function vintageView(root, id) {
   // Expert scores come best first; show the top few and fold the rest behind "Show N more".
   const SHOW_EXPERTS = 3;
   const moreExperts = Math.max(0, (v.expert_ratings || []).length - SHOW_EXPERTS);
-  const ratingsBlock = has('ratings') ? h('section', { class: 'block ratings' },
+  const ratingsBlock = h('section', { class: 'block ratings' },
     h('div', { class: 'block-head' }, h('h2', {}, 'Ratings'),
       h('button', { class: 'link', onclick: () => expertSheet() }, 'Add expert rating')),
     h('ul', { class: 'bottles' },
@@ -184,7 +184,7 @@ export async function vintageView(root, id) {
         btn.closest('ul').querySelectorAll('li.bottle').forEach((li, i) => { if (i > SHOW_EXPERTS) li.hidden = !open; }); // i 0 = My rating
         btn.setAttribute('aria-expanded', String(open));
         btn.textContent = open ? 'Show fewer' : `Show ${moreExperts} more`;
-      } }, `Show ${moreExperts} more`)) : null)) : null;
+      } }, `Show ${moreExperts} more`)) : null));
 
   const windowSheet = () => {
     const f = (name, label) => h('label', { class: 'field field-year' }, h('span', {}, label),

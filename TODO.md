@@ -43,7 +43,10 @@
 - [x] Manual "Check prices" with flags: target, price drop, new shop / back in stock, new vintage
 - [x] Drunk and Places moved under a More tab
 - [ ] Voice: "watch …" as its own action (today: add → Watch instead on the confirm screen)
-- [ ] Plan for critic ratings (Robert Parker subscription; web search for publicly quoted scores is one option)
+- [x] Ratings: my own 100-pt rating + shared expert scores typed in by users (experts table, search/add)
+- [x] My note per wine/bottling
+- [x] Cellar insights (button next to the bottle count)
+- [ ] Critic ratings from a source (Robert Parker subscription; web search for publicly quoted scores is one option)
 - [ ] Weekly scheduled refresh of watched wines (GitHub Actions cron → PHP endpoint) + alert when at/below target
 - [ ] Price chart over time on the wine page
 
@@ -72,7 +75,6 @@
 ## Later
 - [ ] tastings.php endpoint
 - [ ] External data: drinking windows, market prices (importer → `cellar_market_prices`), LWIN matching
-- [ ] Critic / community ratings table
 - [ ] Cellar value over time (market price × bottles in cellar)
 - [ ] Whisky: uses `kind='spirit'`, `style='whisky'` — check what extra fields are needed (cask, ABV per batch)
 - [x] Bottle-level places removed from the app for now (cellar = one place); data model kept for later
