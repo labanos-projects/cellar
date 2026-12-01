@@ -283,6 +283,48 @@ function run_migrations($pdo) {
         CONSTRAINT fk_note_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // Ratings. Experts (critics) are shared: for = wine | whisky | both, scale = 100 or 20 points.
+    // Anyone can add one when it isn't there yet.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_experts (
+        id           INT AUTO_INCREMENT PRIMARY KEY,
+        name         VARCHAR(120) NOT NULL,
+        applies_to   ENUM('wine','whisky','both') NOT NULL DEFAULT 'both',
+        scale        TINYINT UNSIGNED NOT NULL DEFAULT 100 COMMENT '100 or 20 points',
+        publication  VARCHAR(150) NULL COMMENT 'e.g. Whiskyfun.com, Wine Advocate, Vinous',
+        created_by   INT NULL,
+        created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_expert (name),
+        CONSTRAINT fk_expert_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // An expert's score for one vintage / whisky bottling — shared like the catalogue, typed in by users.
+    // One per expert per vintage. score on the expert's scale; score_text as written ("84-87", "17.5+").
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_expert_ratings (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        vintage_id  INT NOT NULL,
+        expert_id   INT NOT NULL,
+        score       DECIMAL(4,1) NOT NULL,
+        score_text  VARCHAR(30) NULL,
+        note        VARCHAR(500) NULL COMMENT 'source: issue, date, which batch …',
+        added_by    INT NULL,
+        updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_expert_rating (vintage_id, expert_id),
+        CONSTRAINT fk_er_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE,
+        CONSTRAINT fk_er_expert  FOREIGN KEY (expert_id)  REFERENCES cellar_experts(id),
+        CONSTRAINT fk_er_user    FOREIGN KEY (added_by)   REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Your own rating (100 points), private to you, one per vintage / bottling.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_my_ratings (
+        user_id     INT NOT NULL,
+        vintage_id  INT NOT NULL,
+        rating      DECIMAL(4,1) NOT NULL,
+        updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, vintage_id),
+        CONSTRAINT fk_myr_user    FOREIGN KEY (user_id)    REFERENCES users(id)           ON DELETE CASCADE,
+        CONSTRAINT fk_myr_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     // ── Later changes (guarded, idempotent) ───────────────────────────────
     // Where a linked label picture came from (shop or producer page). NULL = your own photo.
     add_column_if_missing($pdo, 'cellar_vintages', 'label_image_credit', 'VARCHAR(500) NULL AFTER label_image_url');
