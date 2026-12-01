@@ -7,13 +7,15 @@ import '../search.css';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
 
 // Remembered for the session so going back to the list keeps your filters.
-const state = { q: '', style: '', sort: 'producer' };
+// kind ('wine'|'spirit') and missing (a field that must be empty) come from Insights and show as a banner.
+const state = { q: '', style: '', sort: 'producer', kind: '', missing: '' };
 
 // Open the cellar list with a filter set (used by Insights: tap a part to see those bottles).
-export function filterCellar({ q = '', style = '' } = {}) {
-  state.q = q || ''; state.style = style || '';
+export function filterCellar({ q = '', style = '', kind = '', missing = '' } = {}) {
+  Object.assign(state, { q: q || '', style: style || '', kind: kind || '', missing: missing || '' });
   location.hash = '#/';
 }
+const MISSING = { region: 'region', country: 'country', style: 'type', spirit_type: 'type', producer_name: 'producer' };
 
 const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage'], ['age', 'Age (whisky)']];
 const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
@@ -28,6 +30,8 @@ export async function cellarView(root) {
     const q = state.q.toLowerCase();
     let shown = rows.filter((r) =>
       (!state.style || r.style === state.style) &&
+      (!state.kind || (state.kind === 'spirit') === isSpirit(r)) &&
+      (!state.missing || !String(r[state.missing] ?? '').trim()) &&
       (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage), r.bottler, r.cask, r.edition, r.spirit_type].join(' ').toLowerCase().includes(q)));
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
     if (state.sort === 'vintage') shown = [...shown].sort((a, b) => (a.vintage || 9999) - (b.vintage || 9999));
@@ -54,6 +58,17 @@ export async function cellarView(root) {
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
+  // From Insights: "Whisky only" / "Wine with no region" — tap ✕ to show everything again.
+  function onlyBanner() {
+    if (!state.kind && !state.missing) return null;
+    const what = state.kind === 'spirit' ? 'Whisky' : state.kind === 'wine' ? 'Wine' : 'Bottles';
+    const banner = h('div', { class: 'only-banner' },
+      h('span', {}, state.missing ? `${what} with no ${MISSING[state.missing] || state.missing} set` : `${what} only`),
+      h('button', { type: 'button', class: 'only-clear', 'aria-label': 'Show everything',
+        onclick: () => { state.kind = ''; state.missing = ''; banner.remove(); draw(); } }, '✕'));
+    return banner;
+  }
+
   // Wine-only and whisky-only cellars don't need the other kind's sort.
   const spirits = allRows.filter(isSpirit).length;
   const sorts = SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length));
@@ -70,6 +85,7 @@ export async function cellarView(root) {
           total && has('insights') ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Cellar insights', title: 'Cellar insights' }, insightsIcon()) : null)),
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
     allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
+    onlyBanner(),
     list);
   draw();
 }

@@ -30,21 +30,23 @@ function ageBand(r) {
 }
 const AGE_ORDER = ['Under 12 years', '12–17 years', '18–24 years', '25 years and older', 'No age statement'];
 
-// [key, chip label, value of a cellar row, natural order (else largest first), cellar filter for a part]
+// [key, chip label, value of a cellar row, natural order (else largest first), cellar filter for a part,
+//  the cellar field behind it (a "Not set" part opens the bottles where that field is empty)]
 const VIEWS = {
   wine: [
-    ['type', 'Type', (r) => styleLabel(r.style), null, (r) => ({ style: r.style })],
-    ['country', 'Country', (r) => r.country, null, (r) => ({ q: r.country })],
-    ['region', 'Region', (r) => r.region, null, (r) => ({ q: r.region })],
-    ['grapes', 'Grapes', grapes, null, null],
-    ['drink', 'Drinking', (r) => DRINK[windowStatus(r).key], DRINK_ORDER, null],
+    ['type', 'Type', (r) => styleLabel(r.style), null, (r) => ({ style: r.style }), 'style'],
+    ['country', 'Country', (r) => r.country, null, (r) => ({ q: r.country }), 'country'],
+    ['region', 'Region', (r) => r.region, null, (r) => ({ q: r.region }), 'region'],
+    ['grapes', 'Grapes', grapes, null, null, null],
+    ['drink', 'Drinking', (r) => DRINK[windowStatus(r).key], DRINK_ORDER, null, null],
   ],
   spirit: [
-    ['region', 'Region', (r) => r.region, null, (r) => ({ q: r.region })],
-    ['distillery', 'Distillery', (r) => r.producer_name, null, (r) => ({ q: r.producer_name })],
-    ['type', 'Type', (r) => r.spirit_type, null, (r) => ({ q: r.spirit_type })],
-    ['age', 'Age', ageBand, AGE_ORDER, null],
-    ['bottling', 'Bottling', (r) => (r.bottler ? 'Independent bottler' : 'Distillery bottling'), null, null],
+    ['region', 'Region', (r) => r.region, null, (r) => ({ q: r.region }), 'region'],
+    ['country', 'Country', (r) => r.country, null, (r) => ({ q: r.country }), 'country'],
+    ['distillery', 'Distillery', (r) => r.producer_name, null, (r) => ({ q: r.producer_name }), 'producer_name'],
+    ['type', 'Type', (r) => r.spirit_type, null, (r) => ({ q: r.spirit_type }), 'spirit_type'],
+    ['age', 'Age', ageBand, AGE_ORDER, null, null],
+    ['bottling', 'Bottling', (r) => (r.bottler ? 'Independent bottler' : 'Distillery bottling'), null, null, null],
   ],
 };
 
@@ -52,11 +54,12 @@ const VIEWS = {
 const state = { kind: 'wine', view: { wine: 'type', spirit: 'region' } };
 
 // Rows → parts: [{label, bottles, wines, filter}], ordered, "Not set" last.
-function split(rows, [, , value, order, filter]) {
+function split(rows, [, , value, order, filter, field]) {
   const parts = new Map();
   for (const r of rows) {
     const label = String(value(r) ?? '').trim() || NOT_SET;
-    const p = parts.get(label) || { label, bottles: 0, wines: new Set(), filter: label !== NOT_SET && filter ? filter(r) : null };
+    const p = parts.get(label) || { label, bottles: 0, wines: new Set(),
+      filter: label === NOT_SET ? (field ? { missing: field } : null) : filter ? filter(r) : null };
     p.bottles += Number(r.bottles) || 0;
     p.wines.add(r.wine_id);
     parts.set(label, p);
@@ -72,7 +75,7 @@ function split(rows, [, , value, order, filter]) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export async function insightsView(root) {
-  if (!has('insights')) { location.hash = '#/more'; return; }
+  if (!has('insights')) { location.hash = '#/'; return; }
   const all = await api.cellar();
   const byKind = { wine: all.filter((r) => !isSpirit(r)), spirit: all.filter((r) => isSpirit(r)) };
   const kinds = has('whisky') && byKind.spirit.length ? ['wine', 'spirit'] : ['wine'];
@@ -120,7 +123,7 @@ export async function insightsView(root) {
       ];
       const label = `${p.label}: ${plural(p.bottles, 'bottle', 'bottles')}`;
       return h('li', {}, p.filter
-        ? h('a', { class: 'ins-row', href: '#/', 'aria-label': `${label} — show in the cellar`, onclick: (e) => { e.preventDefault(); filterCellar(p.filter); } }, inner)
+        ? h('a', { class: 'ins-row', href: '#/', 'aria-label': `${label} — show in the cellar`, onclick: (e) => { e.preventDefault(); filterCellar({ ...p.filter, kind: kinds.length > 1 ? state.kind : '' }); } }, inner)
         : h('div', { class: 'ins-row', 'aria-label': label }, inner));
     };
 
@@ -133,7 +136,7 @@ export async function insightsView(root) {
       h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${l} ${n}`).join(', ') },
         blocks.map(([l, n, c]) => h('span', { style: { flexGrow: String(n), background: c }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),
       h('ul', { class: 'ins-list' }, parts.map(row)),
-      h('p', { class: 'hint ins-foot' }, view[4] ? 'Tap a row to see those bottles in your cellar.' : ''));
+      h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? 'Tap a row to see those bottles in your cellar.' : ''));
   };
 
   mount(root,
