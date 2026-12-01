@@ -11,6 +11,13 @@ require_once __DIR__ . '/lib.php';
 $user = require_user($pdo);
 if (!$user['is_admin']) fail(403, 'Admins only');
 
+// Health check for the Gemini key and model: reads the model's metadata only (no tokens, not billed).
+//   GET features.php?action=gemini → {model, http, ms, error, cfg}
+if (method() === 'GET' && ($_GET['action'] ?? '') === 'gemini') {
+    require_once __DIR__ . '/gemini_lib.php';
+    out(gemini_ping());
+}
+
 function listing($pdo, $fresh = false) {
     $features = array_map(function ($f) {
         $f['users'] = (object)$f['users']; // keep it a JSON object even when empty
