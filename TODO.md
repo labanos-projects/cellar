@@ -72,8 +72,12 @@
 - [x] `#/map` (from Insights and More): areas shaded by bottles + count badges, tap → sub-map or that area's bottles
 - [x] Alias layer in `app/src/regions.js` (Bourgogne = Burgundy, Barolo → Langhe, Pauillac → Médoc …)
 - [ ] Switch the flag on for Peter (More → Features) and check on the phone
-- [ ] Toggle for whisky regions where the country has them (Scotland: Speyside, Islay, Highlands, Lowlands, Campbeltown, Islands)
-- [ ] More countries: Portugal, Germany, Austria, USA (states → AVAs), New Zealand, Australia
+- [x] Whisky maps (`whisky.py`): Scotland (Highland, Lowland, Speyside, Islay, Campbeltown, Islands) + Islands map; Wine / Whisky toggle on `#/map`
+- [x] More wine countries (`world.py`): Portugal, Germany, Austria, Hungary, Greece, Switzerland, USA, Canada, Argentina, Chile,
+      Australia, New Zealand, South Africa; sub-maps for California, Oregon, Washington, New York, Mendoza, Western Cape,
+      South Australia, Victoria, NSW, Western Australia, Niederösterreich, Burgenland, Steiermark
+- [ ] `tools/maps/regions.py`, Penedès communes: the "Mas" + "llorenç" entry has one `l` too many, so that commune isn't found
+- [ ] Maybe: whisky maps for Ireland, Japan, USA (Kentucky)
 - [ ] Maybe: third level (Langhe → Barolo / Barbaresco villages, Côte de Nuits → villages)
 
 ## Capacitor (App Store / Play) — when ready
