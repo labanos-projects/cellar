@@ -44,7 +44,7 @@ export async function mapView(root, cc, regionId) {
     const unplaced = cCount.rows.filter((r) => !areas.some((a) => a.rows.includes(r)));
     return drawMap(root, {
       key: cc, title: country.name, back: kind === 'whisky' ? '#/map/whisky' : '#/map', svg: country.svg, areas, unplaced,
-      total: cCount.bottles, kind: 'Regions', unplacedLabel: 'No region set', source: country.source,
+      total: cCount.bottles, kind: 'Regions', unplacedLabel: 'No region set', source: country.source, whisky: kind === 'whisky',
     });
   }
 
@@ -56,6 +56,7 @@ export async function mapView(root, cc, regionId) {
   return drawMap(root, {
     key: `${cc}/${regionId}`, title: region.name, crumb: country.name, back: `#/map/${cc}`, svg: region.svg, areas, unplaced,
     total: rCount.bottles, kind: 'Sub-regions', unplacedLabel: `${region.name}, no sub-region`, source: country.source,
+    whisky: kind === 'whisky',
   });
 }
 
@@ -102,7 +103,9 @@ async function drawMap(root, o) {
   const picked = h('section', { class: 'block map-picked', 'aria-live': 'polite' });
   const subtitle = [o.crumb, o.total ? bottlesLabel(o.total) : 'No bottles from here yet'].filter(Boolean).join(' · ');
   mount(root, header(o.title, subtitle, o.back), figure, listEl, picked,
-    h('p', { class: 'hint map-source' }, `Borders follow municipal lines, so they are close to (not exactly) the official areas. ${o.source}.`));
+    h('p', { class: 'hint map-source' }, o.whisky
+      ? `Whisky regions are drawn roughly; a distillery's region comes from your data first. ${o.source}.`
+      : `Borders follow municipal lines, so they are close to (not exactly) the official areas. ${o.source}.`));
 
   const max = Math.max(0, ...o.areas.map((a) => a.bottles));
   const level = (n) => (!n ? 0 : Math.min(4, 1 + Math.floor(3 * Math.sqrt(n / max) - 1e-9)));
