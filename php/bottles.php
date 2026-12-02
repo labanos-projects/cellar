@@ -83,6 +83,7 @@ if ($method === 'GET') {
 
     if (($_GET['view'] ?? '') === 'list') {
         $sql = "SELECT b.*, v.vintage, v.wine_id, v.age_years, v.bottled_year, w.name AS wine_name, w.style, w.kind,
+                       w.bottler, w.country, w.region, w.subregion, w.appellation,
                        p.name AS producer_name, l.name AS location_name
                 $from ORDER BY p.name, w.name, v.vintage, b.id";
     } else {
