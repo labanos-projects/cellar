@@ -24,6 +24,7 @@
 - [ ] Clean-up: catalogue wines/producers left with no bottles, notes or watchers after a fix (e.g. a typo'd duplicate) — admin list or periodic sweep
 - [ ] Later: remove a wine from History when it has no real history (e.g. bottles taken out by mistake, leftovers from a wrong pick)
 - [ ] When the app scales up: rethink editing the shared catalogue (`cellar_wines`) — today any user's fix changes it for everyone (e.g. suggested edits / per-user overrides / moderation)
+- [ ] History (Drunk) page: search at the top once the list grows (Kasia's is the long one for now)
 - [ ] Cellar value summary (sum of purchase prices)
 
 ## Label scanning (Gemini)
