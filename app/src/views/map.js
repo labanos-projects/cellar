@@ -69,9 +69,10 @@ window.addEventListener('hashchange', (e) => {
 });
 
 // up: the parent map (country → list, region → country), or null on the list (→ the page that opened the map).
+// A map opened straight from another page (e.g. the country link on a bottle) goes back to that page.
 function goBack(up) {
   const from = history.state?.mapFrom;
-  if (up ? from === up : from && !isMapHash(from)) history.back();
+  if (from === up || (from && !isMapHash(from))) history.back();
   else location.replace(up || '#/insights');
 }
 

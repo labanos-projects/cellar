@@ -1,7 +1,8 @@
 import { h, mount, toast, go } from '../dom.js';
 import { api } from '../api.js';
-import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, origin, isSpirit, releaseLabel, abvLabel } from '../wine.js';
+import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, isSpirit, releaseLabel, abvLabel } from '../wine.js';
 import { has } from '../features.js';
+import { mapManifest, countryOf } from '../regions.js';
 import { releaseSheet } from './release.js';
 import { sheet } from '../sheet.js';
 import { priceBlock } from './prices.js';
@@ -248,11 +249,25 @@ export async function vintageView(root, id) {
       : watchSheet({ wineId: Number(v.wine_id), name: watchName, vintageId: Number(id), vintage: v.vintage, onDone: reload }) },
     watch ? (watch.vintage_id ? '★ Watching' : '★ Watching all vintages') : '☆ Watch');
 
+  // Origin: "Chablis, France". The country becomes a link to its region map once the map list has
+  // loaded (only when that country has a map of the right kind and the maps are switched on for you).
+  const countryEl = wine.country ? h('span', {}, wine.country) : null;
+  const originOf = (place) => place || countryEl
+    ? h('span', {}, place || null, place && countryEl ? ', ' : null, countryEl) : '';
+  if (countryEl && has('region_maps')) {
+    mapManifest().then((m) => {
+      const c = countryOf(wine.country, m);
+      if (!c || (c.kind === 'whisky') !== spirit || (spirit && !has('whisky'))) return;
+      countryEl.replaceWith(h('a', { class: 'origin-map', href: `#/map/${c.id}`, 'aria-label': `${wine.country}: open the map`,
+        style: { color: 'var(--garnet)', fontWeight: '600', textUnderlineOffset: '3px' } }, wine.country));
+    }).catch(() => {});
+  }
+
   const grapes = (wine.grapes || []).map((g) => g.percent ? `${g.name} ${g.percent}%` : g.name).join(', ');
   const facts = spirit ? [
     ['Type', wine.spirit_type],
     ['Bottled by', wine.bottler],
-    ['Origin', [wine.region, wine.country].filter(Boolean).join(', ')],
+    ['Origin', originOf(wine.region)],
     ['Distilled', Number(v.vintage) ? String(v.vintage) : ''],
     ['Bottled', Number(v.bottled_year) ? String(v.bottled_year) : ''],
     ['Age', Number(v.age_years) ? `${String(Number(v.age_years)).replace('.', ',')} years` : 'No age statement'],
@@ -263,7 +278,7 @@ export async function vintageView(root, id) {
     ['Notes', v.notes],
   ].filter(([, val]) => val) : [
     ['Style', styleLabel(wine.style)],
-    ['Origin', origin(wine)],
+    ['Origin', originOf(wine.appellation || wine.region)],
     ['Classification', wine.classification],
     ['Grapes', grapes],
     ['Alcohol', v.alcohol_pct ? `${Number(v.alcohol_pct)}%` : ''],
