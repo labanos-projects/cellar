@@ -32,8 +32,9 @@ const routes = [
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
 
+// Cellar: three bottles, one in front (same shape as public/icon.svg).
 const TABS = [
-  ['cellar', '#/', 'Cellar', 'M7 3h10v4l2 3v11H5V10l2-3zM9 13h6'],
+  ['cellar', '#/', 'Cellar', 'M8 12C7.4 11 7 10.4 7 9V5.5H5V9C5 10.5 2.5 11 2.5 13V21.5H8M16 12C16.6 11 17 10.4 17 9V5.5H19V9C19 10.5 21.5 11 21.5 13V21.5H16M10.5 2.5H13.5V6.5C13.5 8.5 16 9 16 11.5V21.5H8V11.5C8 9 10.5 8.5 10.5 6.5ZM10 15h4'],
   ['add', '#/add', 'Add', 'M12 5v14M5 12h14'],
   ['watch', '#/watch', 'Watchlist', 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6'],
   ['more', '#/more', 'More', 'M4 7h16M4 12h16M4 17h16'],
