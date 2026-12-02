@@ -66,12 +66,15 @@
 - [ ] Whisky: shop price lookup prompt is wine-worded — check results for whisky
 - [ ] Turn `whisky` on for everyone, then remove the flag
 
-## Region maps (idea, parked — not started)
-- [ ] Country is clickable → opens a map of the country with its regions (Peter makes the map images)
-- [ ] Toggle on the map for whisky regions where the country has them (e.g. Scotland: Speyside, Islay, Highlands, Lowlands, Campbeltown, Islands)
-- [ ] Maybe: counter per region for bottles in the cellar (tap a region → list those bottles)
-- [ ] Maybe later: sub-regions with their own maps (e.g. Burgundy → Côte de Nuits / Côte de Beaune / Chablis / Mâconnais)
-- Notes: country/region/subregion already in `cellar_wines`, so no schema change for v1. Decide map format with Peter (SVG with region ids vs image + hotspot file). Region names are free text from scans → needs an alias layer (Bourgogne = Burgundy). Ship behind a `region_maps` flag.
+## Region maps (behind `region_maps` flag)
+- [x] Generated SVG maps (tools/maps): France, Italy, Spain → regions; sub-region maps for Champagne, Loire, Burgundy, Rhône,
+      Languedoc-Roussillon, Bordeaux, Piedmont, Veneto, Tuscany, Sicily, Castilla y León, Rioja, Catalonia (commune level)
+- [x] `#/map` (from Insights and More): areas shaded by bottles + count badges, tap → sub-map or that area's bottles
+- [x] Alias layer in `app/src/regions.js` (Bourgogne = Burgundy, Barolo → Langhe, Pauillac → Médoc …)
+- [ ] Switch the flag on for Peter (More → Features) and check on the phone
+- [ ] Toggle for whisky regions where the country has them (Scotland: Speyside, Islay, Highlands, Lowlands, Campbeltown, Islands)
+- [ ] More countries: Portugal, Germany, Austria, USA (states → AVAs), New Zealand, Australia
+- [ ] Maybe: third level (Langhe → Barolo / Barbaresco villages, Côte de Nuits → villages)
 
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)
