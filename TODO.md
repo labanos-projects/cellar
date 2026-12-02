@@ -66,6 +66,13 @@
 - [ ] Whisky: shop price lookup prompt is wine-worded — check results for whisky
 - [ ] Turn `whisky` on for everyone, then remove the flag
 
+## Region maps (idea, parked — not started)
+- [ ] Country is clickable → opens a map of the country with its regions (Peter makes the map images)
+- [ ] Toggle on the map for whisky regions where the country has them (e.g. Scotland: Speyside, Islay, Highlands, Lowlands, Campbeltown, Islands)
+- [ ] Maybe: counter per region for bottles in the cellar (tap a region → list those bottles)
+- [ ] Maybe later: sub-regions with their own maps (e.g. Burgundy → Côte de Nuits / Côte de Beaune / Chablis / Mâconnais)
+- Notes: country/region/subregion already in `cellar_wines`, so no schema change for v1. Decide map format with Peter (SVG with region ids vs image + hotspot file). Region names are free text from scans → needs an alias layer (Bourgogne = Burgundy). Ship behind a `region_maps` flag.
+
 ## Capacitor (App Store / Play) — when ready
 - [ ] `npx cap init` + iOS/Android projects (see app/README.md)
 - [ ] Camera plugin for label photos, Preferences plugin for the session
