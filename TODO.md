@@ -22,6 +22,8 @@
 - [x] Edit wine details from the wine page ("About this wine" → Edit: producer, name, style, origin, grapes; a new vintage year moves your bottles)
 - [x] "Picked the wrong wine? Move my bottles" on the wine page: search the right wine (or add a new one), bottles + history + note + rating move; nothing changes for other users
 - [ ] Clean-up: catalogue wines/producers left with no bottles, notes or watchers after a fix (e.g. a typo'd duplicate) — admin list or periodic sweep
+- [ ] Later: remove a wine from History when it has no real history (e.g. bottles taken out by mistake, leftovers from a wrong pick)
+- [ ] When the app scales up: rethink editing the shared catalogue (`cellar_wines`) — today any user's fix changes it for everyone (e.g. suggested edits / per-user overrides / moderation)
 - [ ] Cellar value summary (sum of purchase prices)
 
 ## Label scanning (Gemini)
