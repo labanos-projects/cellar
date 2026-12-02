@@ -313,6 +313,7 @@ export async function vintageView(root, id) {
         h('button', { class: 'link', onclick: windowSheet }, v.drink_from || v.drink_until ? 'Edit' : 'Set')),
       windowBand(v)),
     priceBlock(id, Number((bottles[0] || gone[0])?.size_ml) || 750),
+    has('friends') ? friendsBlock(id) : null,
     h('section', { class: 'block' },
       h('div', { class: 'block-head' },
         h('h2', {}, bottles.length ? `In the cellar (${bottles.length})` : 'In the cellar'),
@@ -351,4 +352,30 @@ function groupBottles(bottles) {
     groups.get(key).push(b);
   }
   return [...groups.values()];
+}
+
+// "In friends' cellars": who else has this vintage (flag 'friends'). Filled in when it arrives;
+// stays hidden when no friend has it.
+function friendsBlock(id) {
+  const box = h('section', { class: 'block', hidden: true });
+  api.shared({ vintage_id: id }).then(({ people, rows }) => {
+    const name = Object.fromEntries(people.map((p) => [p.id, p]));
+    const theirs = rows.filter((r) => !name[r.owner_id]?.me);
+    if (!theirs.length) return;
+    const per = new Map();
+    for (const r of theirs) per.set(r.owner_id, (per.get(r.owner_id) || 0) + r.bottles);
+    mount(box, h('h2', {}, 'In friends’ cellars'),
+      h('ul', { class: 'fr-list' }, [...per].map(([oid, n]) => {
+        const mine = theirs.filter((r) => r.owner_id === oid);
+        const paid = mine.find((r) => r.avg_purchase_price != null);
+        const rated = mine.find((r) => r.owner_rating != null);
+        return h('li', { class: 'fr-item' }, h('div', { class: 'fr-main' },
+          h('span', { class: 'fr-name' }, name[oid]?.name || '?'),
+          h('small', {}, [`${n} bottle${n === 1 ? '' : 's'}`,
+            paid ? `paid ${money(paid.avg_purchase_price, paid.currencies)}` : null,
+            rated ? `rated ${String(Number(rated.owner_rating)).replace('.', ',')}` : null].filter(Boolean).join(' · '))));
+      })));
+    box.hidden = false;
+  }).catch(() => {});
+  return box;
 }
