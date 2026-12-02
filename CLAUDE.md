@@ -107,7 +107,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (`whisky` and `region_maps` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky`, `region_maps` and `friends` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -125,7 +125,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -223,6 +223,24 @@ changes as guarded `ALTER`s in try/catch, like di).
   Add aliases in regions.py when the data spells a place differently. `bottles.php` list now includes `w.subregion`.
 - SVGs are our own static files: parsed with DOMParser and adopted (no innerHTML). Labels/badges are drawn by the app
   (12 px at any width, greedy collision skip).
+
+## Friends (flag `friends`)
+- **Mutual, read-only** sharing of cellars. `cellar_friends` = one row per pair (`user_a < user_b`); helpers in
+  `php/friend_lib.php` (`friend_ids`, `are_friends`, `add_friendship`), which also creates the friends tables
+  (`friends_migrate()`, not in db_migrate.php). Either side can remove it; access ends at once.
+- **Invites** (`friends.php`, `cellar_friend_invites`, SHA-256 tokens, single use, 30 days, ≤20/day per user):
+  by **email** (same "ok" answer whatever the address, so it never reveals who has an account; a member gets an accept
+  link, anyone else a *Request access* link + the accept link; mailed invites also show under *Invites for you* in the
+  app once the email belongs to a member) or as a **link** (`email` NULL) to paste anywhere — `navigator.share` /
+  clipboard. Link → `#/friend?t=…` (`friendAcceptView`); logged out → login screen with a note, then back to the invite.
+  Nothing happens until Accept/Decline is tapped.
+- **What friends see** (`shared.php`, its own SELECT so new bottle columns can't leak): wine, vintage, size, count,
+  drinking window, expert scores. Purchase price only with `cellar_members.share_prices`, own rating only with
+  `share_ratings` (both off by default, toggled on the Friends page). Never notes, shops, dates, places or history.
+- **UI**: More → Friends (`views/friends.js`); Cellar tab **Mine | Friends** switch → combined list grouped by vintage+size
+  with "You ×2 · Anders ×3", *Whose cellars* chips (pick who's coming), *Ready to drink* (ready/peak/soon/past; whisky
+  always), sort incl. *Expert score*. Wine page: *In friends' cellars* block.
+- Both sides need the flag on: an endpoint answers 404 otherwise, and the invite page says so.
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
