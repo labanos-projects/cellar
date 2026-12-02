@@ -1,0 +1,6 @@
+/* Price block on the vintage page: recheck icon on the price card, small print in the shop list. */
+.price-sum .has-recheck { position: relative; padding-right: 44px; }
+.recheck { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--slate); cursor: pointer; padding: 0; }
+.recheck:hover { color: var(--garnet); background: rgba(122, 31, 43, .07); }
+.recheck:active svg { transform: rotate(90deg); }
+.offers-note { margin: 8px 0 0; font-size: .74rem; line-height: 1.35; color: var(--slate); opacity: .85; }
