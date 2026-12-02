@@ -94,6 +94,17 @@ export const api = {
   unwatch: (id) => call('DELETE', 'watchlist.php', { query: { id } }),
   checkWatch: (id, force) => call('POST', 'watchlist.php', { query: { action: 'check' }, body: { id, force: force ? 1 : 0 } }),
 
+  // Friends (flag 'friends'): mutual, read-only sharing of cellars.
+  friends: () => call('GET', 'friends.php'),
+  inviteFriend: (email) => call('POST', 'friends.php', { body: { action: 'invite', email } }),
+  friendLink: () => call('POST', 'friends.php', { body: { action: 'link' } }),
+  friendInvite: (t) => call('GET', 'friends.php', { query: { action: 'invite', t } }),
+  answerFriend: (action, b) => call('POST', 'friends.php', { body: { action, ...b } }),   // accept | decline
+  cancelInvite: (id) => call('POST', 'friends.php', { body: { action: 'cancel', id } }),
+  removeFriend: (user_id) => call('POST', 'friends.php', { body: { action: 'remove', user_id } }),
+  shareSettings: (b) => call('PUT', 'friends.php', { body: b }),
+  shared: (q = {}) => call('GET', 'shared.php', { query: q }),
+
   // Feature flags admin (admins only).
   features: () => call('GET', 'features.php'),
   setRollout: (key, b) => call('PUT', 'features.php', { query: { key }, body: b }),
