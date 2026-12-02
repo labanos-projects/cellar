@@ -3,3 +3,6 @@
 node_modules/
 dist/
 package-lock.json
+tools/maps/.data/
+__pycache__/
+app/public/maps/

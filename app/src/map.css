@@ -1,0 +1,51 @@
+/* Region maps: stone background, areas shaded from pale to garnet by bottles, garnet count badges. */
+.map-figure { margin: 0 0 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.map-loading { padding: 80px 0; text-align: center; color: var(--slate); font-size: .9rem; }
+.wine-map { display: block; width: 100%; height: auto; max-height: 70dvh; }
+
+.wine-map .bg path { fill: #EEEFEA; stroke: #fff; stroke-width: 1; }
+.wine-map .bg path.in { fill: #E2E4DE; }
+.wine-map .area { stroke: #fff; stroke-width: 1.2; cursor: pointer; transition: fill .15s; }
+.wine-map .area:focus { outline: none; }
+.wine-map .area:focus-visible, .wine-map .area.sel { stroke: var(--ink); stroke-width: 3; }
+.wine-map .area.sel { paint-order: stroke; }
+
+/* Sequential scale (0 = none, 1–4 = few → most bottles on this map). Shared with the list swatches. */
+.lvl-0 { --lvl: #C4CAC1; }
+.lvl-1 { --lvl: #E7C3C6; }
+.lvl-2 { --lvl: #CC8F97; }
+.lvl-3 { --lvl: #A65562; }
+.lvl-4 { --lvl: #7A1F2B; }
+.wine-map .area { fill: var(--lvl, #C4CAC1); }
+
+.wine-map .labels { pointer-events: none; font-family: var(--sans); }
+.wine-map .badge { fill: var(--ink); }
+.wine-map .badge-n { fill: #fff; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.wine-map .name { fill: var(--ink); font-weight: 600; dominant-baseline: central;
+  paint-order: stroke; stroke: rgba(246, 247, 243, .9); stroke-width: .3em; stroke-linejoin: round; }
+.wine-map .name-quiet { fill: var(--slate); font-weight: 500; }
+
+/* List under the map (and the country list on #/map). */
+.map-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.map-row { width: 100%; display: grid; grid-template-columns: 12px 1fr auto 14px; align-items: center; gap: 10px;
+  min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--paper);
+  font: inherit; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.map-list > li > div.map-row { cursor: default; }
+.map-row:active { background: var(--rule); }
+.map-row.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+.map-row-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-row-count { color: var(--slate); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.map-row-empty .map-row-name { font-weight: 500; color: var(--slate); }
+.map-row-unplaced .map-row-name { font-weight: 500; font-style: italic; }
+.map-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--lvl, transparent); border: 1px solid rgba(0, 0, 0, .06); }
+.map-list:not(:has(.map-swatch)) .map-row,
+.map-list-quiet .map-row { grid-template-columns: 1fr auto 14px; }
+.map-more { width: 100%; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--slate);
+  font: 600 .88rem var(--sans); cursor: pointer; }
+.map-more:active { background: var(--rule); }
+.map-picked:empty { display: none; }
+.map-picked .block-head { margin-bottom: 6px; }
+.map-source { margin-top: 18px; font-size: .75rem; }
+
+/* Insights header: the map button. */
+.map-open { margin-left: auto; }
