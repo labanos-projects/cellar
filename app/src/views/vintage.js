@@ -4,6 +4,7 @@ import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, isSpir
 import { has } from '../features.js';
 import { mapManifest, countryOf } from '../regions.js';
 import { releaseSheet } from './release.js';
+import { wineSheet, moveSheet } from './editwine.js';
 import { sheet } from '../sheet.js';
 import { priceBlock } from './prices.js';
 import { linkedImg } from './scan.js';
@@ -326,12 +327,18 @@ export async function vintageView(root, id) {
             h('button', { class: 'btn btn-small', onclick: () => removeSheet(g.map((x) => x.id)) }, 'Take out')); })),
           h('button', { class: 'btn btn-primary btn-wide', onclick: () => removeSheet([bottles[0].id]) }, spirit ? 'Finished a bottle' : 'Drink one')]
         : h('p', { class: 'empty-inline' }, 'None left.')),
-    !spirit && facts.length ? h('section', { class: 'block' }, h('h2', {}, 'About this wine'),
-      h('dl', { class: 'facts' }, facts.map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))) : null,
+    spirit ? null : h('section', { class: 'block' },
+      h('div', { class: 'block-head' }, h('h2', {}, 'About this wine'),
+        h('button', { class: 'link', onclick: () => wineSheet({ wine, v, onDone: reload }) }, 'Edit')),
+      facts.length ? h('dl', { class: 'facts' }, facts.map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
+        : h('p', { class: 'empty-inline' }, 'No details yet.')),
     gone.length ? h('section', { class: 'block' }, h('h2', {}, 'Already enjoyed'),
       h('ul', { class: 'history' }, gone.map((b) => h('li', {},
         h('span', {}, `${STATUS_TEXT[b.status] || b.status} ${(b.removed_at || '').slice(0, 10)}`),
         b.removal_note ? h('small', {}, b.removal_note) : null)))) : null,
+    h('p', { class: 'fix-wrong', style: { textAlign: 'center', margin: '8px 0 28px' } },
+      h('button', { class: 'link', type: 'button', onclick: () => moveSheet({ wine, v }) },
+        spirit ? 'Picked the wrong whisky? Move my bottles' : 'Picked the wrong wine? Move my bottles')),
   );
 }
 
