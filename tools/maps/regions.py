@@ -104,7 +104,7 @@ FR = {
                      'Clessé', 'Lugny', 'Azé', 'Igé', 'Pierreclos', 'Bussières', 'Charnay-lès-Mâcon', 'Mâcon', 'Uchizy',
                      'Chardonnay', 'Péronne', 'Saint-Gengoux-de-Scissé', 'Cruzille', 'Montbellet', 'Verzé', 'Milly-Lamartine',
                      'La Roche-Vineuse', 'Sologny', 'Saint-Vérand', 'Leynes', 'Chânes', 'Crêches-sur-Saône', 'Hurigny',
-                     'Laizé', 'Sennécé-lès-Mâcon', 'Chasselas', 'Saint-Amour-Bellevue', 'Burgy', 'Bissy-la-Mâconnaise',
+                     'Laizé', 'Sennecé-lès-Mâcon', 'Chasselas', 'Saint-Amour-Bellevue', 'Burgy', 'Bissy-la-Mâconnaise',
                      'Grevilly', 'Plottes', 'Tournus', 'Ozenay', 'Martailly-lès-Brancion', 'Vinzelles', 'Serrières',
                      'Prissé', 'Chevagny-les-Chevrières', 'Senozan', 'Sancé', 'Fleurville', 'Lalheue', 'Bray', 'Clessé']},
      ]},
