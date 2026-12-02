@@ -96,7 +96,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (`whisky` is the only live flag; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky` and `region_maps` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -195,6 +195,23 @@ changes as guarded `ALTER`s in try/catch, like di).
   lows; fixed `DROP_SHARE`) · 🛒 back in shops / a shop not seen before · 🆕 newer vintage than seen before
   (any-vintage entries; first check sets the baseline). Removing is manual (Stop watching).
 - Next: weekly scheduled check + email/push.
+
+## Region maps (flag `region_maps`)
+- `#/map` → countries, `#/map/fr` → France's wine regions, `#/map/fr/burgundy` → its sub-regions (`views/map.js`).
+  Opened from a "Map" button on Insights and from More. Wine only for now (whisky regions = later toggle).
+- Each area is shaded by bottles (5-step garnet scale, relative to the largest area on that map) with a count badge;
+  tapping an area with its own map opens it, otherwise it lists those bottles (cellar rows) under the map. A list under
+  the map names every area (tiny shapes, accessibility); areas without bottles fold away. "No region set" /
+  "…, no sub-region" catch what can't be placed.
+- **Maps are generated, not committed**: `tools/maps/regions.py` (definitions: regions = départements/provinces,
+  sub-regions = communes by name / whole units / rough lon-lat polygon) → `build.py` (shapely + mapshaper) →
+  `app/public/maps/{cc}.svg`, `{cc}/{region}.svg`, `manifest.json` (names, aliases, label points). `deploy-app.yml`
+  runs fetch.py + build.py before `vite build`; source data is pinned to fixed commits (reproducible). See tools/maps/README.md.
+- Placing a wine: `app/src/regions.js` matches the free-text origin fields against manifest aliases (accents/case and
+  DOC/AOC words ignored, alias = prefix, longest wins): sub-region from subregion → appellation → region, else region.
+  Add aliases in regions.py when the data spells a place differently. `bottles.php` list now includes `w.subregion`.
+- SVGs are our own static files: parsed with DOMParser and adopted (no innerHTML). Labels/badges are drawn by the app
+  (12 px at any width, greedy collision skip).
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
