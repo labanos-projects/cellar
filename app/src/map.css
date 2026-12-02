@@ -47,5 +47,9 @@
 .map-picked .block-head { margin-bottom: 6px; }
 .map-source { margin-top: 18px; font-size: .75rem; }
 
+/* Wine | Whisky on the country list. */
+.map-kind { margin: 0 0 12px; }
+.map-kind .seg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 20px; font-size: .9rem; text-decoration: none; }
+
 /* Insights header: the map button. */
 .map-open { margin-left: auto; }
