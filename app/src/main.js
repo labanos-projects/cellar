@@ -13,6 +13,8 @@ import { moreView } from './views/more.js';
 import { featuresView } from './views/features.js';
 import { insightsView } from './views/insights.js';
 import { mapView } from './views/map.js';
+import { friendsView, friendAcceptView } from './views/friends.js';
+import './friends.css';
 import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
@@ -28,6 +30,8 @@ const routes = [
   [/^\/more$/, moreView, 'more'],
   [/^\/history$/, historyView, 'more'],
   [/^\/features$/, featuresView, 'more'],
+  [/^\/friends$/, friendsView, 'more'],
+  [/^\/friend$/, friendAcceptView, 'more'],   // #/friend?t=… (invite link; the view reads t itself)
   [/^\/insights$/, insightsView, 'cellar'],
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
@@ -69,10 +73,12 @@ function render() {
     Promise.resolve(PUBLIC[pubPath](app, Object.fromEntries(new URLSearchParams(qs || '')))).catch(() => {});
     return;
   }
-  if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { go('/'); render(); } })); return; }
+  // An invite link opened while logged out: log in first, then land on the invite.
+  if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { if (pubPath !== '/friend') go('/'); render(); },
+    note: pubPath === '/friend' ? 'Log in to answer the friend invite. New here? Request access first, then open the link again.' : null })); return; }
   // Just logged in (or an older session): fetch flags + admin status, redraw when they arrive.
   if (!Array.isArray(session.get().features)) refreshFeatures(render, { force: true });
-  const path = location.hash.replace(/^#/, '') || '/';
+  const path = pubPath || '/';
   let view = cellarView, params = [], tab = 'cellar';
   for (const [re, v, t] of routes) {
     const m = path.match(re);

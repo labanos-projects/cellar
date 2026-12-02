@@ -1,7 +1,7 @@
 import { h } from '../dom.js';
 import { api, session } from '../api.js';
 
-export function loginView({ onLogin }) {
+export function loginView({ onLogin, note = null }) {
   const err = h('p', { class: 'form-error', role: 'alert' });
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, inputmode: 'email' });
   const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
@@ -27,7 +27,7 @@ export function loginView({ onLogin }) {
   return h('div', { class: 'login' },
     h('div', { class: 'login-mark' }, h('img', { src: './icon.svg', alt: '', width: 72, height: 72 })),
     h('h1', { class: 'login-title' }, 'Cellar'),
-    h('p', { class: 'login-sub' }, 'Log in with your email and password.'),
+    h('p', { class: 'login-sub' }, note || 'Log in with your email and password.'),
     form,
     h('div', { class: 'login-alt' },
       h('span', {}, 'New here?'),
