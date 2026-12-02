@@ -29,7 +29,7 @@ const routes = [
   [/^\/history$/, historyView, 'more'],
   [/^\/features$/, featuresView, 'more'],
   [/^\/insights$/, insightsView, 'cellar'],
-  [/^\/map(?:\/([a-z]{2})(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
+  [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
 
 const TABS = [

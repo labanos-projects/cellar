@@ -7,7 +7,8 @@ import { row as cellarRow } from './cellar.js';
 import '../map.css';
 
 // Region maps (behind the region_maps flag): #/map → countries, #/map/fr → France with its wine regions,
-// #/map/fr/burgundy → Burgundy with Chablis, Côte de Nuits … Each area is shaded by how many bottles you
+// #/map/fr/burgundy → Burgundy with Chablis, Côte de Nuits … #/map/whisky → whisky countries (Scotland's
+// whisky regions), with a Wine | Whisky switch when the whisky flag is on. Each area is shaded by how many bottles you
 // have from it and carries a count badge. Tapping an area with its own map opens it; any other area (or a
 // row in the list under the map) shows those bottles. Maps are static SVGs from tools/maps/build.py.
 
@@ -24,12 +25,16 @@ export async function mapView(root, cc, regionId) {
     return;
   }
   const [m, all] = await Promise.all([mapManifest(), api.cellar()]);
-  const rows = all.filter((r) => !isSpirit(r)); // wine maps; whisky regions come later
-  const counts = countPlaces(rows, m);
+  const whiskyOn = has('whisky');
+  const country = cc && cc !== 'whisky' ? m.countries.find((c) => c.id === cc) : null;
+  if (cc && cc !== 'whisky' && !country) { location.hash = '#/map'; return; }
+  const kind = cc === 'whisky' || country?.kind === 'whisky' ? 'whisky' : 'wine';
+  if (kind === 'whisky' && !whiskyOn) { location.hash = '#/map'; return; }
+  // Wine maps count wine, whisky maps count whisky.
+  const rows = all.filter((r) => isSpirit(r) === (kind === 'whisky'));
+  const counts = countPlaces(rows, m, kind);
 
-  if (!cc) return countriesView(root, m, counts);
-  const country = m.countries.find((c) => c.id === cc);
-  if (!country) { location.hash = '#/map'; return; }
+  if (!country) return countriesView(root, m, counts, kind, whiskyOn);
   const cCount = counts.country[cc] || { bottles: 0, rows: [] };
 
   if (!regionId) {
@@ -38,8 +43,8 @@ export async function mapView(root, cc, regionId) {
       href: r.svg ? `#/map/${cc}/${r.id}` : null }));
     const unplaced = cCount.rows.filter((r) => !areas.some((a) => a.rows.includes(r)));
     return drawMap(root, {
-      key: cc, title: country.name, back: '#/map', svg: country.svg, areas, unplaced,
-      total: cCount.bottles, kind: 'Regions', unplacedLabel: 'No region set', source: country.source,
+      key: cc, title: country.name, back: kind === 'whisky' ? '#/map/whisky' : '#/map', svg: country.svg, areas, unplaced,
+      total: cCount.bottles, kind: 'Regions', unplacedLabel: 'No region set', source: country.source, whisky: kind === 'whisky',
     });
   }
 
@@ -51,6 +56,7 @@ export async function mapView(root, cc, regionId) {
   return drawMap(root, {
     key: `${cc}/${regionId}`, title: region.name, crumb: country.name, back: `#/map/${cc}`, svg: region.svg, areas, unplaced,
     total: rCount.bottles, kind: 'Sub-regions', unplacedLabel: `${region.name}, no sub-region`, source: country.source,
+    whisky: kind === 'whisky',
   });
 }
 
@@ -62,17 +68,22 @@ function header(title, subtitle, back) {
     h('div', {}, h('h1', { class: 'title' }, title), subtitle ? h('p', { class: 'subtitle' }, subtitle) : null));
 }
 
-// #/map — the countries that have a map, and how many bottles come from the rest.
-function countriesView(root, m, counts) {
-  const list = m.countries.map((c) => ({ c, n: counts.country[c.id]?.bottles || 0 }))
+// #/map (wine) and #/map/whisky — the countries that have a map, and how many bottles come from the rest.
+function countriesView(root, m, counts, kind, whiskyOn) {
+  const list = m.countries.filter((c) => c.kind === kind).map((c) => ({ c, n: counts.country[c.id]?.bottles || 0 }))
     .sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name));
   const others = new Map();
   for (const r of counts.other) {
     const name = String(r.country || '').trim() || 'Country not set';
     others.set(name, (others.get(name) || 0) + (Number(r.bottles) || 0));
   }
+  const kindSwitch = whiskyOn ? h('div', { class: 'seg map-kind', role: 'group', 'aria-label': 'Wine or whisky' },
+    [['wine', 'Wine', '#/map'], ['whisky', 'Whisky', '#/map/whisky']].map(([k, label, href]) =>
+      h('a', { class: `seg-btn${kind === k ? ' on' : ''}`, href, 'aria-current': kind === k ? 'page' : null }, label))) : null;
   mount(root,
-    header('Wine map', 'Your wine by country and region', null),
+    header(kind === 'whisky' ? 'Whisky map' : 'Wine map',
+      kind === 'whisky' ? 'Your whisky by country and region' : 'Your wine by country and region', null),
+    kindSwitch,
     h('ul', { class: 'map-list' }, list.map(({ c, n }) => h('li', {},
       h('a', { class: 'map-row', href: `#/map/${c.id}` },
         h('span', { class: 'map-row-name' }, c.name),
@@ -92,7 +103,9 @@ async function drawMap(root, o) {
   const picked = h('section', { class: 'block map-picked', 'aria-live': 'polite' });
   const subtitle = [o.crumb, o.total ? bottlesLabel(o.total) : 'No bottles from here yet'].filter(Boolean).join(' · ');
   mount(root, header(o.title, subtitle, o.back), figure, listEl, picked,
-    h('p', { class: 'hint map-source' }, `Borders follow municipal lines, so they are close to (not exactly) the official areas. ${o.source}.`));
+    h('p', { class: 'hint map-source' }, o.whisky
+      ? `Whisky regions are drawn roughly; a distillery's region comes from your data first. ${o.source}.`
+      : `Borders follow municipal lines, so they are close to (not exactly) the official areas. ${o.source}.`));
 
   const max = Math.max(0, ...o.areas.map((a) => a.bottles));
   const level = (n) => (!n ? 0 : Math.min(4, 1 + Math.floor(3 * Math.sqrt(n / max) - 1e-9)));
