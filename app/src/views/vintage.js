@@ -10,7 +10,7 @@ import { shrinkPhoto } from '../photo.js';
 import { watchSheet } from '../watch.js';
 
 const REMOVE_AS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
-const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
+const STATUS_TEXT = { consumed: 'Enjoyed', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
 
 export async function vintageView(root, id) {
   const v = await api.vintage(id);
@@ -63,7 +63,7 @@ export async function vintageView(root, id) {
         toast(qty > 1 ? `${qty} bottles removed.` : 'Bottle removed.');
       } else {
         await api.removeBottles({ ids: pickIds, status: as, note: note.value });
-        toast(as === 'consumed' ? 'Enjoy! Marked as drunk.' : 'Taken out of the cellar.');
+        toast(as === 'consumed' ? 'Cheers! Moved to History.' : 'Taken out of the cellar.');
       }
       reload();
     } });

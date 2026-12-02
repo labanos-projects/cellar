@@ -4,7 +4,7 @@ import { isAdmin, has } from '../features.js';
 
 // "More" tab: the screens you don't need every day, plus the account.
 const ITEMS = [
-  ['#/history', 'Drunk', 'Bottles you’ve taken out, by month'],
+  ['#/history', 'History', 'Bottles that have left the cellar, by month'],
 ];
 const MAP_ITEM = ['#/map', 'Wine map', 'Your wine by country, region and sub-region'];
 const ADMIN_ITEMS = [
