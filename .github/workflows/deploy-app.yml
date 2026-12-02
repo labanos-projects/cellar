@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tools/maps/.data
-          key: map-data-${{ hashFiles('tools/maps/fetch.py') }}
+          key: map-data-${{ hashFiles('tools/maps/fetch.py', 'tools/maps/whisky.py') }}
 
       - name: Build region maps
         run: |
@@ -44,6 +44,7 @@ jobs:
           npm install --global --no-audit --no-fund mapshaper@0.8.17
           python3 ../tools/maps/fetch.py
           python3 ../tools/maps/build.py
+          python3 ../tools/maps/whisky.py
           ls -la public/maps
 
       - name: Build
