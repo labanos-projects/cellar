@@ -21,7 +21,7 @@ const selected = {};
 
 export async function mapView(root, cc, regionId) {
   if (!has('region_maps')) {
-    mount(root, header('Wine map', null, '#/'), h('p', { class: 'empty-inline' }, 'The wine map isn’t switched on for you yet.'));
+    mount(root, header('Wine map', null, null), h('p', { class: 'empty-inline' }, 'The wine map isn’t switched on for you yet.'));
     return;
   }
   const [m, all] = await Promise.all([mapManifest(), api.cellar()]);
@@ -60,11 +60,24 @@ export async function mapView(root, cc, regionId) {
   });
 }
 
+// Back ("‹") steps through history instead of pushing a new entry, so Insights → map → Italy → ‹ → ‹ ends on
+// Insights again. Each map page remembers which page opened it (history.state.mapFrom).
+const isMapHash = (hash) => /^#\/map(\/|$)/.test(hash || '');
+window.addEventListener('hashchange', (e) => {
+  if (!isMapHash(location.hash) || history.state?.mapFrom !== undefined) return;
+  history.replaceState({ ...(history.state || {}), mapFrom: new URL(e.oldURL).hash || '#/' }, '');
+});
+
+// up: the parent map (country → list, region → country), or null on the list (→ the page that opened the map).
+function goBack(up) {
+  const from = history.state?.mapFrom;
+  if (up ? from === up : from && !isMapHash(from)) history.back();
+  else location.replace(up || '#/insights');
+}
+
 function header(title, subtitle, back) {
   return h('header', { class: 'top top-back' },
-    // The map list opens from Insights and from More, so its back goes to wherever you came from.
-    h('button', { class: 'back', onclick: () => { if (back) location.hash = back; else if (history.length > 1) history.back(); else location.hash = '#/'; },
-      'aria-label': 'Back' }, '‹'),
+    h('button', { class: 'back', onclick: () => goBack(back), 'aria-label': 'Back' }, '‹'),
     h('div', {}, h('h1', { class: 'title' }, title), subtitle ? h('p', { class: 'subtitle' }, subtitle) : null));
 }
 
