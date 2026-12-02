@@ -22,6 +22,12 @@
 //   POST bottles.php?action=delete  {ids:[…]}  bottles added by mistake: deleted outright, no history.
 //        Only bottles still in the cellar; the wine/vintage stays in the catalogue. → {deleted:[ids]}
 //
+//   POST bottles.php?action=move  {from_vintage_id, to_vintage_id | to_wine_id [+ vintage]}
+//        Wrong wine or vintage picked when adding: moves ALL your bottles of that vintage (history too),
+//        plus your note and rating, to the right one. Catalogue rows are left alone, so nobody else is
+//        affected. to_wine_id: vintage defaults to the same year; spirits keep the release fields.
+//        → {vintage_id, moved}
+//
 //   PUT    bottles.php?id=1 {location_id, position, status, purchase_*, vendor, notes, …}
 //   DELETE bottles.php?id=1   hard delete — only for bottles entered by mistake
 require_once __DIR__ . '/lib.php';
@@ -148,6 +154,53 @@ if ($method === 'POST' && $action === 'delete') {
     $pdo->prepare("DELETE FROM cellar_bottles WHERE user_id = ? AND id IN ($in)")->execute(array_merge([$uid], $ids));
     $pdo->commit();
     out(['deleted' => $ids]);
+}
+
+// ── Move to another wine/vintage (picked the wrong one) ────────────────────
+if ($method === 'POST' && $action === 'move') {
+    $d = body();
+    $s = $pdo->prepare("SELECT v.*, w.kind FROM cellar_vintages v JOIN cellar_wines w ON w.id = v.wine_id WHERE v.id = ?");
+    $s->execute([(int)($d['from_vintage_id'] ?? 0)]);
+    $src = $s->fetch() ?: fail(404, 'vintage not found');
+    $from = (int)$src['id'];
+    $pdo->beginTransaction();
+    if (!empty($d['to_vintage_id'])) {
+        $s = $pdo->prepare("SELECT id FROM cellar_vintages WHERE id = ?");
+        $s->execute([(int)$d['to_vintage_id']]);
+        $to = (int)$s->fetchColumn() ?: fail(404, 'target vintage not found');
+    } elseif (!empty($d['to_wine_id'])) {
+        $wid = (int)$d['to_wine_id'];
+        $rel = wine_kind($pdo, $wid) === 'spirit' ? pick($src, RELEASE_FIELDS) : [];
+        $to = ensure_vintage($pdo, $wid, array_key_exists('vintage', $d) ? $d['vintage'] : $src['vintage'], $rel);
+    } else {
+        fail(400, 'to_vintage_id or to_wine_id required');
+    }
+    if ($to === $from) { $pdo->rollBack(); fail(400, 'That’s the same wine and vintage — nothing to move.'); }
+
+    $u = $pdo->prepare("UPDATE cellar_bottles SET vintage_id = ? WHERE user_id = ? AND vintage_id = ?");
+    $u->execute([$to, $uid, $from]);
+    $moved = $u->rowCount();
+
+    // My note: carried over; if the target already has one, the moved note is added below it.
+    $n = $pdo->prepare("SELECT note FROM cellar_notes WHERE user_id = ? AND vintage_id = ?");
+    $n->execute([$uid, $from]);
+    $note = $n->fetchColumn();
+    if ($note !== false) {
+        $n->execute([$uid, $to]);
+        $there = $n->fetchColumn();
+        $merged = $there === false ? $note : mb_substr($there . "\n\n" . $note, 0, 4000);
+        $pdo->prepare("INSERT INTO cellar_notes (user_id, vintage_id, note) VALUES (?, ?, ?)
+                       ON DUPLICATE KEY UPDATE note = VALUES(note)")->execute([$uid, $to, $merged]);
+        $pdo->prepare("DELETE FROM cellar_notes WHERE user_id = ? AND vintage_id = ?")->execute([$uid, $from]);
+    }
+    // My rating: carried over unless the target is already rated.
+    $pdo->prepare("INSERT IGNORE INTO cellar_my_ratings (user_id, vintage_id, rating)
+                   SELECT user_id, ?, rating FROM cellar_my_ratings WHERE user_id = ? AND vintage_id = ?")
+        ->execute([$to, $uid, $from]);
+    $pdo->prepare("DELETE FROM cellar_my_ratings WHERE user_id = ? AND vintage_id = ?")->execute([$uid, $from]);
+
+    $pdo->commit();
+    out(['vintage_id' => $to, 'moved' => $moved]);
 }
 
 // ── Add bottles ─────────────────────────────────────────────────────────────────────────────────────────────

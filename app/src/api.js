@@ -63,6 +63,7 @@ export const api = {
   addBottles: (b) => call('POST', 'bottles.php', { body: b }),
   removeBottles: (b) => call('POST', 'bottles.php', { query: { action: 'remove' }, body: b }),
   deleteBottles: (ids) => call('POST', 'bottles.php', { query: { action: 'delete' }, body: { ids } }),
+  moveBottles: (b) => call('POST', 'bottles.php', { query: { action: 'move' }, body: b }),
   updateBottle: (id, b) => call('PUT', 'bottles.php', { query: { id }, body: b }),
 
   searchWines: (q) => call('GET', 'wines.php', { query: { q, limit: 20 } }),
