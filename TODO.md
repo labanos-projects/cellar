@@ -58,6 +58,8 @@
 ## Friends / sign-up
 - [x] "Request access" on the login screen → confirm email → approve/reject mail to labanos@gmail.com → welcome mail
 - [x] `cellar_members` gate (friends can't log into investtracker), forgot/reset password (cellar-only)
+- [x] Friends (flag `friends`): invite by email or link, mutual read-only shared cellars, Mine | Friends view with "who's coming" + ready-to-drink, "In friends' cellars" on the wine page, opt-in sharing of prices/ratings
+- [ ] Friends later: "I'll bring this" for a planned evening, comparison/leaderboard on Insights, notifications, share drinking history (opt-in)
 - [ ] Create a mailbox (e.g. noreply@labanos.dk) at one.com + org secrets `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` (Peter)
 - [ ] Check SPF/DKIM for labanos.dk so the mails don't land in spam
 - [ ] Admin list of members/requests in the app (today: approve from the mail; disable via SQL)
@@ -81,7 +83,7 @@
 - [x] More wine countries (`world.py`): Portugal, Germany, Austria, Hungary, Greece, Switzerland, USA, Canada, Argentina, Chile,
       Australia, New Zealand, South Africa; sub-maps for California, Oregon, Washington, New York, Mendoza, Western Cape,
       South Australia, Victoria, NSW, Western Australia, Niederösterreich, Burgenland, Steiermark
-- [ ] `tools/maps/regions.py`, Penedès communes: the "Mas" + "llorenç" entry has one `l` too many, so that commune isn't found
+- [ ] `tools/maps/regions.py`, Penedès communes: the "Mas" + "llorénç" entry has one `l` too many, so that commune isn't found
 - [ ] Maybe: whisky maps for Ireland, Japan, USA (Kentucky)
 - [ ] Maybe: third level (Langhe → Barolo / Barbaresco villages, Côte de Nuits → villages)
 
