@@ -19,7 +19,9 @@
 - [x] Drunk history (by month), places (add / edit / delete), log out
 - [ ] Old hashed files pile up in `cellar/app/assets/` on the server — clear by hand now and then
 - [ ] Danish UI text? (currently English)
-- [ ] Edit wine details (producer, region, grapes) from the detail page
+- [x] Edit wine details from the wine page ("About this wine" → Edit: producer, name, style, origin, grapes; a new vintage year moves your bottles)
+- [x] "Picked the wrong wine? Move my bottles" on the wine page: search the right wine (or add a new one), bottles + history + note + rating move; nothing changes for other users
+- [ ] Clean-up: catalogue wines/producers left with no bottles, notes or watchers after a fix (e.g. a typo'd duplicate) — admin list or periodic sweep
 - [ ] Cellar value summary (sum of purchase prices)
 
 ## Label scanning (Gemini)

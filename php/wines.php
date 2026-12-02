@@ -2,9 +2,11 @@
 // Catalogue: wines (vintage-independent labels) with producer and grapes.
 //   GET  wines.php?q=margaux[&style=red][&limit=50]  → search
 //   GET  wines.php?id=1                               → wine + producer + grapes + vintages
+//                                                        + others (how many other users own bottles of it)
 //   POST wines.php {producer_id | producer:{name,country,region}, name, style, …,
 //                   grapes:[{name,percent}], vintages:[2015, 2016]}       → created wine
 //   PUT  wines.php?id=1 {any wine field, producer…, grapes:[…]}           → updated wine
+//        409 {error, id} when producer + name now match another wine (the app offers to move your bottles there)
 // The catalogue is shared between users; every call needs a login.
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/catalog_lib.php';
@@ -14,7 +16,12 @@ switch (method()) {
     case 'GET':
         if (isset($_GET['id'])) {
             $w = load_wine($pdo, (int)$_GET['id']);
-            $w ? out($w) : fail(404, 'wine not found');
+            if (!$w) fail(404, 'wine not found');
+            $s = $pdo->prepare("SELECT COUNT(DISTINCT b.user_id) FROM cellar_bottles b
+                                JOIN cellar_vintages v ON v.id = b.vintage_id WHERE v.wine_id = ? AND b.user_id <> ?");
+            $s->execute([$w['id'], $user['id']]);
+            $w['others'] = (int)$s->fetchColumn();
+            out($w);
         }
         $where = []; $params = [];
         if (($q = trim($_GET['q'] ?? '')) !== '') {
@@ -69,9 +76,28 @@ switch (method()) {
         if (!$id || !load_wine($pdo, $id)) fail(404, 'wine not found');
         $d = body();
         $fields = pick($d, WINE_FIELDS);
+        if (array_key_exists('name', $fields) && !$fields['name']) fail(400, 'The wine needs a name');
         $pdo->beginTransaction();
+        // Renaming the producer (a typo fix): reuse a producer with that exact name if there is one —
+        // preferably in the same country — rather than creating a near-duplicate.
+        if (empty($d['producer_id']) && !empty($d['producer'])) {
+            $p = is_string($d['producer']) ? ['name' => $d['producer']] : $d['producer'];
+            $s = $pdo->prepare("SELECT id FROM cellar_producers WHERE name = ? ORDER BY (country <=> ?) DESC, id LIMIT 1");
+            $s->execute([trim($p['name'] ?? ''), trim($p['country'] ?? '') ?: null]);
+            if ($pid = $s->fetchColumn()) $d['producer_id'] = (int)$pid;
+        }
         if (!empty($d['producer_id']) || !empty($d['producer'])) $fields['producer_id'] = resolve_producer($pdo, $d);
-        if ($fields) update_row($pdo, 'cellar_wines', $id, $fields);
+        try {
+            if ($fields) update_row($pdo, 'cellar_wines', $id, $fields);
+        } catch (PDOException $e) {
+            if ($e->getCode() != 23000) throw $e;
+            $cur = load_wine($pdo, $id);
+            $s = $pdo->prepare("SELECT id FROM cellar_wines WHERE producer_id = ? AND name = ? AND id <> ?");
+            $s->execute([$fields['producer_id'] ?? $cur['producer_id'], $fields['name'] ?? $cur['name'], $id]);
+            $other = (int)$s->fetchColumn();
+            $pdo->rollBack();
+            out(['error' => 'That wine is already in the app', 'id' => $other], 409);
+        }
         if (isset($d['grapes']) && is_array($d['grapes'])) set_grapes($pdo, $id, $d['grapes']);
         $pdo->commit();
         out(load_wine($pdo, $id));

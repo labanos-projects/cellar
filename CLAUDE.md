@@ -94,6 +94,17 @@ Auth:
   nothing else breaks. Local testing: `/tmp/e2e/smtp_mock.py`-style catcher with `SMTP_SECURE=none`.
 - Every other endpoint calls `require_user($pdo)`; only `account.php` is public.
 
+## Fixing mistakes (wine page)
+- **Edit wine** (`views/editwine.js` → `wineSheet`, "About this wine" → Edit): typo fixes to the *shared* catalogue row
+  (`PUT wines.php`). The sheet says how many other users own the wine (`others` from `GET wines.php?id`). Renaming the
+  producer reuses an existing producer with that exact name. If producer + name now match another wine, the PUT answers
+  **409 `{id}`** (nothing saved) and the app offers to move your bottles there. A different **vintage year** is never an
+  edit of the shared vintage row — it moves only your bottles.
+- **Picked the wrong wine?** (`moveSheet`, link at the bottom of the wine page): `POST bottles.php?action=move
+  {from_vintage_id, to_vintage_id | to_wine_id [+ vintage]}` moves *all* your bottles of that vintage (history too), your
+  note (appended if the target has one) and rating (kept if the target is already rated). Spirits keep their release fields.
+  Catalogue rows are left alone, so other users are unaffected; orphans can be swept later (TODO).
+
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
   half-built work (`whisky` and `region_maps` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
