@@ -9,7 +9,7 @@ import './assistant.css';
 // listens to the recording with your cellar as context, turns it into actions → one review card per action → nothing changes until you confirm a card.
 // Add hands off to the online lookup and its confirm screen; find only reads.
 const STATUS = [['consumed', 'Drank it'], ['gifted', 'Gave it away'], ['sold', 'Sold it'], ['lost', 'Broken or lost']];
-const DONE_TEXT = { consumed: 'Marked as drunk', gifted: 'Marked as given away', sold: 'Marked as sold', lost: 'Marked as broken or lost' };
+const DONE_TEXT = { consumed: 'Marked as enjoyed', gifted: 'Marked as given away', sold: 'Marked as sold', lost: 'Marked as broken or lost' };
 const wineTitle = (c) => `${c.producer_name} ${c.wine_name} ${vintageLabel(c.vintage)}`;
 
 export function openAssistant({ onChange } = {}) {
