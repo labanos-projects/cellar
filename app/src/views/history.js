@@ -3,14 +3,14 @@ import { api } from '../api.js';
 import { capsule, vintageLabel, isSpirit, releaseLabel } from '../wine.js';
 import { backToMore } from './more.js';
 
-const STATUS_TEXT = { consumed: 'Drunk', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
+const STATUS_TEXT = { consumed: 'Enjoyed', gifted: 'Given away', sold: 'Sold', lost: 'Broken or lost' };
 
 export async function historyView(root) {
   const rows = (await api.bottles({ status: 'removed' }))
     .sort((a, b) => String(b.removed_at).localeCompare(String(a.removed_at)));
 
   mount(root,
-    backToMore('Drunk', rows.length ? `${rows.length} bottle${rows.length === 1 ? '' : 's'} out of the cellar` : 'Bottles you take out show up here.'),
+    backToMore('History', rows.length ? `${rows.length} bottle${rows.length === 1 ? '' : 's'} out of the cellar` : 'Bottles you take out show up here.'),
     rows.length
       ? h('div', { class: 'list' }, groupByMonth(rows).map(([month, items]) => [
           h('h2', { class: 'list-group' }, month),
