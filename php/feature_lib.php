@@ -15,6 +15,7 @@
 const FEATURES = [
     'whisky' => 'Whisky: spirit-specific fields (distillery, age, cask, ABV …) and whisky in the cellar',
     'region_maps' => 'Region maps: tap a country to see its wine regions and sub-regions, with bottle counts',
+    'friends' => 'Friends: connect with friends and see each other’s cellars (read-only), e.g. to pick wine for an evening',
 ];
 
 // The app sends its version (package.json) as X-App-Version. NULL when missing or odd.
