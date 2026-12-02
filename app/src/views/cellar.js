@@ -89,7 +89,8 @@ export async function cellarView(root) {
   draw();
 }
 
-function row(r) {
+// Also used under the region maps (views/map.js).
+export function row(r) {
   if (isSpirit(r)) return spiritRow(r);
   const size = sizeLabel(Number(r.size_ml));
   return h('a', { class: 'wine-row', href: `#/v/${r.vintage_id}` },

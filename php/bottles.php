@@ -65,8 +65,8 @@ if ($method === 'GET') {
     if (!empty($_GET['location_id'])) { $where[] = 'b.location_id = ?'; $params[] = (int)$_GET['location_id']; }
     if (!empty($_GET['style']))       { $where[] = 'w.style = ?';       $params[] = $_GET['style']; }
     if (($q = trim($_GET['q'] ?? '')) !== '') {
-        $where[] = '(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.appellation LIKE ? OR w.bottler LIKE ? OR v.cask LIKE ? OR v.edition LIKE ?)';
-        array_push($params, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%");
+        $where[] = '(w.name LIKE ? OR p.name LIKE ? OR w.region LIKE ? OR w.subregion LIKE ? OR w.appellation LIKE ? OR w.bottler LIKE ? OR v.cask LIKE ? OR v.edition LIKE ?)';
+        array_push($params, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%", "%$q%");
     }
     $from = "FROM cellar_bottles b
              JOIN cellar_vintages v  ON v.id = b.vintage_id
@@ -84,7 +84,7 @@ if ($method === 'GET') {
                        v.peak_from, v.peak_until,
                        v.bottled_year, v.age_years, v.alcohol_pct, v.cask, v.cask_no, v.edition,
                        w.id AS wine_id, w.name AS wine_name, w.style, w.kind, w.spirit_type, w.bottler,
-                       w.country, w.region, w.appellation,
+                       w.country, w.region, w.subregion, w.appellation,
                        p.name AS producer_name, b.size_ml,
                        (SELECT GROUP_CONCAT(g.name ORDER BY wg.percent DESC, g.name SEPARATOR '|')
                           FROM cellar_wine_grapes wg JOIN cellar_grapes g ON g.id = wg.grape_id
@@ -150,7 +150,7 @@ if ($method === 'POST' && $action === 'delete') {
     out(['deleted' => $ids]);
 }
 
-// ── Add bottles ─────────────────────────────────────────────────────────────────────────────────
+// ── Add bottles ─────────────────────────────────────────────────────────────────────────────────────────────
 if ($method === 'POST') {
     $d = body();
     $pdo->beginTransaction();
@@ -190,7 +190,7 @@ if ($method === 'POST') {
     out(['ids' => $ids, 'vintage_id' => $vintage_id], 201);
 }
 
-// ── Edit one bottle ───────────────────────────────────────────────────────────────────────────────
+// ── Edit one bottle ───────────────────────────────────────────────────────────────────────────────────────────
 if ($method === 'PUT') {
     $id = (int)($_GET['id'] ?? 0);
     $b  = own_bottle($pdo, $id, $uid);

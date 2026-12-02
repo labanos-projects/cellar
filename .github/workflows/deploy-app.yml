@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'tools/maps/**'
       - '.github/workflows/deploy-app.yml'
   workflow_dispatch:
 
@@ -25,6 +26,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Region maps (app/public/maps) are generated from tools/maps/regions.py — not committed.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Cache map source data
+        uses: actions/cache@v4
+        with:
+          path: tools/maps/.data
+          key: map-data-${{ hashFiles('tools/maps/fetch.py') }}
+
+      - name: Build region maps
+        run: |
+          pip install --quiet shapely==2.2.0
+          npm install --global --no-audit --no-fund mapshaper@0.8.17
+          python3 ../tools/maps/fetch.py
+          python3 ../tools/maps/build.py
+          ls -la public/maps
 
       - name: Build
         run: |

@@ -145,7 +145,8 @@ export async function insightsView(root) {
   mount(root,
     h('header', { class: 'top top-back' },
       h('button', { class: 'back', onclick: () => { location.hash = '#/'; }, 'aria-label': 'Back to the cellar' }, '‹'),
-      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'), h('p', { class: 'subtitle' }, 'How your cellar is made up, in bottles'))),
+      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'), h('p', { class: 'subtitle' }, 'How your cellar is made up, in bottles')),
+      has('region_maps') ? h('a', { class: 'btn btn-small map-open', href: '#/map' }, 'Map') : null),
     body);
   draw();
 }

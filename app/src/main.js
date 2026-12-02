@@ -12,6 +12,7 @@ import { watchlistView } from './views/watchlist.js';
 import { moreView } from './views/more.js';
 import { featuresView } from './views/features.js';
 import { insightsView } from './views/insights.js';
+import { mapView } from './views/map.js';
 import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
@@ -28,6 +29,7 @@ const routes = [
   [/^\/history$/, historyView, 'more'],
   [/^\/features$/, featuresView, 'more'],
   [/^\/insights$/, insightsView, 'cellar'],
+  [/^\/map(?:\/([a-z]{2})(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
 
 const TABS = [
