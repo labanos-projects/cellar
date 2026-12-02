@@ -76,7 +76,7 @@
 - [x] More wine countries (`world.py`): Portugal, Germany, Austria, Hungary, Greece, Switzerland, USA, Canada, Argentina, Chile,
       Australia, New Zealand, South Africa; sub-maps for California, Oregon, Washington, New York, Mendoza, Western Cape,
       South Australia, Victoria, NSW, Western Australia, Niederösterreich, Burgenland, Steiermark
-- [ ] Fix typo in `tools/maps/regions.py` Penedès list: "Masllllorenç" → "Maslllorenç" (so the commune is found)
+- [ ] `tools/maps/regions.py`, Penedès communes: the "Mas" + "llorenç" entry has one `l` too many, so that commune isn't found
 - [ ] Maybe: whisky maps for Ireland, Japan, USA (Kentucky)
 - [ ] Maybe: third level (Langhe → Barolo / Barbaresco villages, Côte de Nuits → villages)
 
