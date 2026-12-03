@@ -194,7 +194,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 
 ## Cellar value (flag `value`)
 - `cellar_valuations` = one **estimate** per vintage + size, in DKK per bottle: `value`, `low`, `high`, `method`
-  (retail | retail_other_vintage | auction | comparable | manual), `confidence` (high|medium|low), one-line `basis`, `sources`
+  (retail | retail_other_vintage | auction | comparable), `confidence` (high|medium|low), one-line `basis`, `sources`
   (URLs joined by ` | `), `valued_on`. Shared catalogue data like `cellar_market_prices`, but kept apart so real shop offers
   and estimates never mix. Created by `value_migrate()` in `php/value_lib.php` (like the friends tables, not in db_migrate.php).
 - **How a bottle's value is picked** (`vintage_values()` in value_lib.php): the newer of (1) the latest shop check in
@@ -204,16 +204,18 @@ changes as guarded `ALTER`s in try/catch, like di).
   well above auction results. Peter chose to keep that (replacement cost, "for fun"); preferring auction results for spirits
   is a small change in `vintage_values()` if ever wanted.
 - `cellar_value()` sums a user's in-cellar bottles (all / wine / spirit) with a low–high range and a split by method.
-- `value.php`: GET (my cellar: totals + rows) · GET `?vintage_id&size_ml` (one) · POST an estimate · POST `{delete:1}`.
+- `value.php`: GET (my cellar: totals + rows) · GET `?vintage_id&size_ml` (one, + `mine`) · POST `{mine:1,…}` my value ·
+  POST an estimate / `{delete:1}` (admins).
 - App (`app/src/value.js` + `value.css`): value card on Insights under the bottle count (own cellar only, not in Friends mode;
   "What it rests on" breakdown folded by default), a "Value ≈ … · method · confidence" line under the wine page's Price block
   (basis + source links folded), and **Value, highest/lowest first** sorts on the Cellar list (per bottle, unvalued last;
   each row shows its value while sorted that way).
-- **Set by hand**: the wine page's value line has Edit / "Set a value" (`valueSheet()` in value.js) → POST with
-  `method: 'manual'` (value, optional low/high and note; empty note → "Set by <name>"). A manual value **always wins** over
-  shop prices and researched estimates until removed ("Remove the value I set" → POST `{delete:1}`); saving overwrites the
-  researched estimate for that vintage + size. Shared like the rest of the catalogue: everyone who owns the wine sees it.
-  `'manual'` was added to the `method` ENUM by a guarded ALTER in `value_migrate()`.
+- **My value** (private, like my rating): `cellar_my_values` (user × vintage × size: `value`, optional `low`/`high`, `note`).
+  Wine page value line → "Set your value" / Edit (`valueSheet()` in value.js) → `POST value.php {mine: 1, …}`; "Remove my value"
+  → `{mine: 1, delete: 1}`. For that user it **always wins** (method `mine`, "Your own value" in the breakdown) in the total,
+  the sorts and the wine page, which still shows the shared value under it as "Estimate" (`value.shared`). Other users never
+  see it. Researched/shared estimates stay curated: writing `cellar_valuations` via value.php is **admin-only**.
+  (For a few hours on 2026-12-03 hand-set values were shared rows with method `manual`; none were saved, the ENUM value stays.)
 - **Estimates are researched by Claude with web searches (no Gemini spend)**, written as a CSV for Peter, then inserted with
   `INSERT … ON DUPLICATE KEY UPDATE`. First run 2026-12-03: all of Peter's wine and Kasia's whisky. Rows with no live source
   say "Not looked up: …" in `basis` and are low confidence. Magnums were valued at 2.2× the 75 cl estimate. New bottles get a
