@@ -6,8 +6,9 @@
 //                     auction rows only when no shop had it, as for sold-out whisky)
 //   2. estimate     – a row in cellar_valuations: a nearby vintage's retail price, auction results,
 //                     or similar wines (method + confidence + one line of basis + source links)
-// An estimate set by hand (method 'manual', from the wine page) always wins, until it's removed.
-// When neither exists, what you paid stands in (method 'paid', low confidence); else the bottle is unvalued.
+// On top of that each user can set their own value (cellar_my_values, private, from the wine page): for that user it
+// always wins, until removed (method 'mine'); the shared value is still returned alongside it as 'shared'.
+// When none exists, what you paid stands in (method 'paid', low confidence); else the bottle is unvalued.
 // Shop checks older than SHOP_MAX_DAYS only count when nothing newer exists, and then as low confidence.
 require_once __DIR__ . '/price_lib.php';
 
@@ -33,7 +34,8 @@ function value_migrate($pdo) {
         PRIMARY KEY (vintage_id, size_ml),
         CONSTRAINT fk_valuation_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    // 2026-12-03: 'manual' = a value someone typed in on the wine page. Widen the ENUM once, quietly.
+    // 2026-12-03: 'manual' was briefly how a hand-set value was stored here (shared). Hand-set values are now private
+    // (cellar_my_values below) and 'manual' is no longer written; the ENUM value is harmless and stays.
     try {
         $t = (string)$pdo->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
                                   AND TABLE_NAME = 'cellar_valuations' AND COLUMN_NAME = 'method'")->fetchColumn();
@@ -44,8 +46,22 @@ function value_migrate($pdo) {
     } catch (Throwable $e) {
         error_log('migration cellar_valuations.method: ' . $e->getMessage());
     }
+    // My value: what one user thinks a bottle is worth (DKK per bottle). Private, like cellar_my_ratings.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_my_values (
+        user_id     INT NOT NULL,
+        vintage_id  INT NOT NULL,
+        size_ml     SMALLINT UNSIGNED NOT NULL DEFAULT 750,
+        value       DECIMAL(10,2) NOT NULL COMMENT 'DKK per bottle',
+        low         DECIMAL(10,2) NULL,
+        high        DECIMAL(10,2) NULL,
+        note        VARCHAR(300) NULL,
+        updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, vintage_id, size_ml),
+        KEY idx_my_value_vintage (vintage_id),
+        CONSTRAINT fk_my_value_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
-const VALUE_METHODS = ['retail', 'retail_other_vintage', 'auction', 'comparable', 'manual'];
+const VALUE_METHODS = ['retail', 'retail_other_vintage', 'auction', 'comparable'];
 const VALUE_CONFIDENCE = ['high', 'medium', 'low'];
 
 // $pairs: [[vintage_id, size_ml], …] → ["vid:size" => value] (only for pairs that have one).
@@ -76,8 +92,12 @@ function vintage_values($pdo, $pairs, $uid = null) {
     $est = [];
     foreach ($s->fetchAll() as $r) $est["{$r['vintage_id']}:{$r['size_ml']}"] = $r;
 
-    $paid = [];
+    $paid = []; $mine = [];
     if ($uid) {
+        $s = $pdo->prepare("SELECT vintage_id, size_ml, value, low, high, note, DATE(updated_at) AS d FROM cellar_my_values
+                            WHERE user_id = ? AND vintage_id IN ($in)");
+        $s->execute(array_merge([$uid], $vids));
+        foreach ($s->fetchAll() as $r) $mine["{$r['vintage_id']}:{$r['size_ml']}"] = $r;
         $s = $pdo->prepare("SELECT vintage_id, size_ml, purchase_price, purchase_currency FROM cellar_bottles
                             WHERE user_id = ? AND purchase_price IS NOT NULL AND vintage_id IN ($in)");
         $s->execute(array_merge([$uid], $vids));
@@ -115,15 +135,22 @@ function vintage_values($pdo, $pairs, $uid = null) {
                   'as_of' => $r['valued_on']];
         }
         $pick = null;
-        if ($e && $e['method'] === 'manual') $pick = $e;
-        elseif ($shop && $e) $pick = (!$shop['fresh'] || $e['as_of'] > $shop['as_of']) ? $e : $shop;
+        if ($shop && $e) $pick = (!$shop['fresh'] || $e['as_of'] > $shop['as_of']) ? $e : $shop;
         else $pick = $shop ?: $e;
         if (!$pick && !empty($paid[$k])) {
             $avg = round(array_sum($paid[$k]) / count($paid[$k]), 2);
             $pick = ['value' => $avg, 'low' => null, 'high' => null, 'method' => 'paid', 'confidence' => 'low',
                      'basis' => 'What you paid (no shop price or estimate yet)', 'sources' => [], 'as_of' => null];
         }
-        if ($pick) { unset($pick['fresh']); $out[$k] = $pick; }
+        if ($pick) unset($pick['fresh']);
+        if (!empty($mine[$k])) {
+            $m = $mine[$k];
+            $pick = ['value' => (float)$m['value'], 'low' => $m['low'] !== null ? (float)$m['low'] : null,
+                     'high' => $m['high'] !== null ? (float)$m['high'] : null, 'method' => 'mine', 'confidence' => 'medium',
+                     'basis' => $m['note'], 'sources' => [], 'as_of' => $m['d'],
+                     'shared' => ($pick && $pick['method'] !== 'paid') ? $pick : null];
+        }
+        if ($pick) $out[$k] = $pick;
     }
     return $out;
 }
