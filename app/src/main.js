@@ -69,6 +69,22 @@ const PUBLIC = {
   '/reset': (root, q) => resetView(root, q, render),
 };
 
+// Scroll: a new page starts at the top, but going back to a page (browser back, or its tab in the
+// tab bar) puts you where you were. Tapping the tab of the page you're on scrolls it to the top.
+const scrollAt = {};          // hash → scrollY when you left it
+let shownHash = null;         // the page on screen
+let restoreNext = false;      // set by tab taps
+// Each history entry gets a number the first time we show it; an entry that already has one is a
+// back/forward visit. (popstate can't tell: Chrome fires it for every hash link too.)
+let entrySeq = Number(history.state?.entry) || 0;
+const isReturnVisit = () => {
+  if (history.state?.entry !== undefined) return true;
+  history.replaceState({ ...(history.state || {}), entry: ++entrySeq }, '');
+  return false;
+};
+const hashNow = () => location.hash || '#/';
+const toTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
 function render() {
   const [pubPath, qs] = location.hash.replace(/^#/, '').split('?');
   if (PUBLIC[pubPath]) {
@@ -89,7 +105,8 @@ function render() {
   }
   const main = h('main', { class: 'screen', id: 'screen' });
   const tabLink = ([key, href, label, d]) =>
-    h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false },
+    h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false,
+      onclick: (e) => { if (hashNow() === href) { e.preventDefault(); toTop(); } else restoreNext = true; } },
       icon(d), h('span', {}, label));
   // Middle: the camera opens label scanning (Add screens count as its tab). Voice (add, drink or find
   // by speaking) is the second tab and opens the assistant sheet from any screen.
@@ -100,9 +117,16 @@ function render() {
     h('div', { class: 'tab-mic' }, h('a', { href: '#/scan', class: tab === 'add' ? 'active' : '', 'aria-label': 'Scan a label',
       'aria-current': tab === 'add' ? 'page' : false }, icon(CAMERA))),
     TABS.slice(1).map(tabLink));
+  // Remember where we were on the page we're leaving; a redraw of the same page (e.g. new feature flags) keeps its place.
+  const here = hashNow();
+  if (shownHash) scrollAt[shownHash] = window.scrollY;
+  const back = isReturnVisit();
+  const restore = (restoreNext || back || shownHash === here) ? scrollAt[here] || 0 : 0;
+  restoreNext = false;
+  shownHash = here;
   mount(app, main, nav);
   window.scrollTo(0, 0);
-  Promise.resolve(view(main, ...params)).catch((e) => {
+  Promise.resolve(view(main, ...params)).then(() => { if (restore && hashNow() === here) window.scrollTo(0, restore); }).catch((e) => {
     mount(main, h('div', { class: 'empty' }, h('p', {}, e.message || 'Something went wrong.'),
       h('button', { class: 'btn', onclick: render }, 'Try again')));
   });
