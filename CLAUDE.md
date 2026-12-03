@@ -194,7 +194,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 
 ## Cellar value (flag `value`)
 - `cellar_valuations` = one **estimate** per vintage + size, in DKK per bottle: `value`, `low`, `high`, `method`
-  (retail | retail_other_vintage | auction | comparable), `confidence` (high|medium|low), one-line `basis`, `sources`
+  (retail | retail_other_vintage | auction | comparable | manual), `confidence` (high|medium|low), one-line `basis`, `sources`
   (URLs joined by ` | `), `valued_on`. Shared catalogue data like `cellar_market_prices`, but kept apart so real shop offers
   and estimates never mix. Created by `value_migrate()` in `php/value_lib.php` (like the friends tables, not in db_migrate.php).
 - **How a bottle's value is picked** (`vintage_values()` in value_lib.php): the newer of (1) the latest shop check in
@@ -209,6 +209,11 @@ changes as guarded `ALTER`s in try/catch, like di).
   "What it rests on" breakdown folded by default), a "Value ≈ … · method · confidence" line under the wine page's Price block
   (basis + source links folded), and **Value, highest/lowest first** sorts on the Cellar list (per bottle, unvalued last;
   each row shows its value while sorted that way).
+- **Set by hand**: the wine page's value line has Edit / "Set a value" (`valueSheet()` in value.js) → POST with
+  `method: 'manual'` (value, optional low/high and note; empty note → "Set by <name>"). A manual value **always wins** over
+  shop prices and researched estimates until removed ("Remove the value I set" → POST `{delete:1}`); saving overwrites the
+  researched estimate for that vintage + size. Shared like the rest of the catalogue: everyone who owns the wine sees it.
+  `'manual'` was added to the `method` ENUM by a guarded ALTER in `value_migrate()`.
 - **Estimates are researched by Claude with web searches (no Gemini spend)**, written as a CSV for Peter, then inserted with
   `INSERT … ON DUPLICATE KEY UPDATE`. First run 2026-12-03: all of Peter's wine and Kasia's whisky. Rows with no live source
   say "Not looked up: …" in `basis` and are low confidence. Magnums were valued at 2.2× the 75 cl estimate. New bottles get a
