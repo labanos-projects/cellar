@@ -7,6 +7,8 @@
 .val-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
 .val-parts small { color: var(--slate); text-align: right; }
 .val-card .hint { margin: 6px 0 0; }
+.val-more { margin-top: 6px; }
+.val-more summary { color: var(--slate); font-size: .85rem; cursor: pointer; }
 
 .val-line { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
 .val-line p { margin: 0; }

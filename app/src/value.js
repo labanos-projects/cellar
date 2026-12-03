@@ -34,10 +34,13 @@ export function valueCard(t) {
     h('strong', { class: 'val-hero' }, t.valued ? `≈ ${kr(t.value)}` : '—'),
     h('small', {}, [range(t.low, t.high) && `range ${range(t.low, t.high)}`,
       unvalued ? `${t.valued} of ${t.bottles} bottles valued` : `all ${t.bottles} bottles valued`].filter(Boolean).join(' · ')),
-    parts.length ? h('ul', { class: 'val-parts' }, parts.map((p) => h('li', {},
-      h('span', {}, METHOD[p.m]),
-      h('span', { class: 'val-pct' }, `${pct(p.value)}%`),
-      h('small', {}, `${p.bottles} bottle${p.bottles === 1 ? '' : 's'}`)))) : null,
+    // What the total rests on: folded away by default, one tap to open.
+    parts.length ? h('details', { class: 'val-more' },
+      h('summary', {}, 'What it rests on'),
+      h('ul', { class: 'val-parts' }, parts.map((p) => h('li', {},
+        h('span', {}, METHOD[p.m]),
+        h('span', { class: 'val-pct' }, `${pct(p.value)}%`),
+        h('small', {}, `${p.bottles} bottle${p.bottles === 1 ? '' : 's'}`))))) : null,
     unvalued ? h('p', { class: 'hint' }, `${unvalued} bottle${unvalued === 1 ? ' has' : 's have'} no shop price or estimate yet and ${unvalued === 1 ? 'isn’t' : 'aren’t'} counted.`) : null);
 }
 
