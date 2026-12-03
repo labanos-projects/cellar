@@ -1,7 +1,9 @@
 import { h, mount } from '../dom.js';
+import { api } from '../api.js';
 import { has } from '../features.js';
 import { styleLabel, windowStatus, isSpirit } from '../wine.js';
 import { filterCellar, cellarRows } from './cellar.js';
+import { valueCard } from '../value.js';
 import '../insights.css';
 
 // Insights: how the bottles in the cellar split — by type, country, grapes …
@@ -78,6 +80,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export async function insightsView(root) {
   // Mine, or the friends' cellars picked on the Cellar tab (Mine | Friends).
   const { rows: all, who } = await cellarRows();
+  // Estimated value (flag 'value'): my own cellar only — friends' purchase prices stay private.
+  const worth = has('value') && !who ? await api.cellarValue().catch(() => null) : null;
   const byKind = { wine: all.filter((r) => !isSpirit(r)), spirit: all.filter((r) => isSpirit(r)) };
   const kinds = has('whisky') && byKind.spirit.length ? ['wine', 'spirit'] : ['wine'];
   if (!kinds.includes(state.kind)) state.kind = 'wine';
@@ -135,6 +139,7 @@ export async function insightsView(root) {
       h('div', { class: 'ins-total' },
         h('span', { class: 'ins-hero' }, String(total)),
         h('span', {}, total === 1 ? 'bottle' : 'bottles', h('small', {}, plural(wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies')))),
+      worth ? valueCard(worth.totals[state.kind]) : null,
       chips,
       h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${l} ${n}`).join(', ') },
         blocks.map(([l, n, c]) => h('span', { class: c.class, style: { flexGrow: String(n), ...c.style }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),

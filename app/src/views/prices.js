@@ -1,6 +1,8 @@
 import { h, mount } from '../dom.js';
 import { api } from '../api.js';
 import { money } from '../wine.js';
+import { has } from '../features.js';
+import { valueLine } from '../value.js';
 import '../prices.css';
 
 // "Price" block on the vintage page: what you paid vs. current shop prices
@@ -26,7 +28,10 @@ function refreshIcon() {
 
 export function priceBlock(vintageId, sizeMl) {
   const body = h('div', {}, h('p', { class: 'hint' }, 'Loading prices…'));
-  const box = h('section', { class: 'block' }, h('div', { class: 'block-head' }, h('h2', {}, 'Price')), body);
+  // Estimated value (flag 'value'): shop prices when there are recent ones, else the stored estimate.
+  const valBox = h('div', {});
+  const loadValue = () => { if (has('value')) api.vintageValue(vintageId, sizeMl).then((r) => mount(valBox, valueLine(r))).catch(() => {}); };
+  const box = h('section', { class: 'block' }, h('div', { class: 'block-head' }, h('h2', {}, 'Price')), body, valBox);
 
   const draw = (r, note = '') => {
     const home = r.currency || 'DKK';
@@ -84,11 +89,13 @@ export function priceBlock(vintageId, sizeMl) {
       const r = await api.checkPrices(vintageId, sizeMl, force);
       const note = r.found === 0 ? ['No reliable shop prices found for this vintage.', r.notes].filter(Boolean).join(' ') : (r.notes || '');
       draw(r, note);
+      loadValue();
     } catch (e) {
       try { draw(await api.prices(vintageId, sizeMl), e.message); } catch { mount(body, h('p', { class: 'form-error' }, e.message)); }
     }
   };
 
   api.prices(vintageId, sizeMl).then((r) => draw(r)).catch((e) => mount(body, h('p', { class: 'form-error' }, e.message)));
+  loadValue();
   return box;
 }
