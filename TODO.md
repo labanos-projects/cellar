@@ -60,7 +60,7 @@
 - [x] `cellar_members` gate (friends can't log into investtracker), forgot/reset password (cellar-only)
 - [x] Friends (flag `friends`): invite by email or link, mutual read-only shared cellars, Mine | Friends view with "who's coming" + ready-to-drink, "In friends' cellars" on the wine page, opt-in sharing of prices/ratings
 - [ ] Friends later: "I'll bring this" for a planned evening, comparison/leaderboard on Insights, notifications, share drinking history (opt-in)
-- [ ] Create a mailbox (e.g. noreply@labanos.dk) at one.com + org secrets `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` (Peter)
+- [x] Mailbox at one.com + org secrets `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` (set up with the sign-up flow)
 - [ ] Check SPF/DKIM for labanos.dk so the mails don't land in spam
 - [ ] Admin list of members/requests in the app (today: approve from the mail; disable via SQL)
 - [ ] investtracker: `portfolios.php` GET lists every user's portfolios without auth/user filter (out of scope here)
