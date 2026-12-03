@@ -88,6 +88,8 @@ export const api = {
   // Cellar value (flag 'value'): the whole cellar, or one vintage + size.
   cellarValue: () => call('GET', 'value.php'),
   vintageValue: (vintage_id, size_ml) => call('GET', 'value.php', { query: { vintage_id, size_ml } }),
+  saveValue: (b) => call('POST', 'value.php', { body: b }),
+  removeValue: (vintage_id, size_ml) => call('POST', 'value.php', { body: { vintage_id, size_ml, delete: 1 } }),
 
   ensureVintage: (b) => call('POST', 'vintages.php', { body: b }),
 

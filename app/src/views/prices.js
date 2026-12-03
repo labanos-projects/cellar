@@ -2,7 +2,7 @@ import { h, mount } from '../dom.js';
 import { api } from '../api.js';
 import { money } from '../wine.js';
 import { has } from '../features.js';
-import { valueLine } from '../value.js';
+import { valueLine, valueSheet } from '../value.js';
 import '../prices.css';
 
 // "Price" block on the vintage page: what you paid vs. current shop prices
@@ -30,7 +30,8 @@ export function priceBlock(vintageId, sizeMl) {
   const body = h('div', {}, h('p', { class: 'hint' }, 'Loading prices…'));
   // Estimated value (flag 'value'): shop prices when there are recent ones, else the stored estimate.
   const valBox = h('div', {});
-  const loadValue = () => { if (has('value')) api.vintageValue(vintageId, sizeMl).then((r) => mount(valBox, valueLine(r))).catch(() => {}); };
+  const loadValue = () => { if (has('value')) api.vintageValue(vintageId, sizeMl)
+    .then((r) => mount(valBox, valueLine(r, () => valueSheet(vintageId, sizeMl, r, loadValue)))).catch(() => {}); };
   const box = h('section', { class: 'block' }, h('div', { class: 'block-head' }, h('h2', {}, 'Price')), body, valBox);
 
   const draw = (r, note = '') => {
