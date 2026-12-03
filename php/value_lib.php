@@ -6,6 +6,7 @@
 //                     auction rows only when no shop had it, as for sold-out whisky)
 //   2. estimate     – a row in cellar_valuations: a nearby vintage's retail price, auction results,
 //                     or similar wines (method + confidence + one line of basis + source links)
+// An estimate set by hand (method 'manual', from the wine page) always wins, until it's removed.
 // When neither exists, what you paid stands in (method 'paid', low confidence); else the bottle is unvalued.
 // Shop checks older than SHOP_MAX_DAYS only count when nothing newer exists, and then as low confidence.
 require_once __DIR__ . '/price_lib.php';
@@ -22,7 +23,7 @@ function value_migrate($pdo) {
         value        DECIMAL(10,2) NOT NULL COMMENT 'DKK per bottle',
         low          DECIMAL(10,2) NULL,
         high         DECIMAL(10,2) NULL,
-        method       ENUM('retail','retail_other_vintage','auction','comparable') NOT NULL,
+        method       ENUM('retail','retail_other_vintage','auction','comparable','manual') NOT NULL,
         confidence   ENUM('high','medium','low') NOT NULL DEFAULT 'medium',
         basis        VARCHAR(500) NULL COMMENT 'one line: what the value rests on',
         sources      TEXT NULL COMMENT 'URLs, separated by |',
@@ -32,8 +33,19 @@ function value_migrate($pdo) {
         PRIMARY KEY (vintage_id, size_ml),
         CONSTRAINT fk_valuation_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // 2026-12-03: 'manual' = a value someone typed in on the wine page. Widen the ENUM once, quietly.
+    try {
+        $t = (string)$pdo->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                                  AND TABLE_NAME = 'cellar_valuations' AND COLUMN_NAME = 'method'")->fetchColumn();
+        if ($t !== '' && strpos($t, "'manual'") === false) {
+            $pdo->exec("ALTER TABLE cellar_valuations MODIFY method
+                        ENUM('retail','retail_other_vintage','auction','comparable','manual') NOT NULL");
+        }
+    } catch (Throwable $e) {
+        error_log('migration cellar_valuations.method: ' . $e->getMessage());
+    }
 }
-const VALUE_METHODS = ['retail', 'retail_other_vintage', 'auction', 'comparable'];
+const VALUE_METHODS = ['retail', 'retail_other_vintage', 'auction', 'comparable', 'manual'];
 const VALUE_CONFIDENCE = ['high', 'medium', 'low'];
 
 // $pairs: [[vintage_id, size_ml], …] → ["vid:size" => value] (only for pairs that have one).
@@ -103,7 +115,8 @@ function vintage_values($pdo, $pairs, $uid = null) {
                   'as_of' => $r['valued_on']];
         }
         $pick = null;
-        if ($shop && $e) $pick = (!$shop['fresh'] || $e['as_of'] > $shop['as_of']) ? $e : $shop;
+        if ($e && $e['method'] === 'manual') $pick = $e;
+        elseif ($shop && $e) $pick = (!$shop['fresh'] || $e['as_of'] > $shop['as_of']) ? $e : $shop;
         else $pick = $shop ?: $e;
         if (!$pick && !empty($paid[$k])) {
             $avg = round(array_sum($paid[$k]) / count($paid[$k]), 2);

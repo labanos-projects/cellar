@@ -6,7 +6,9 @@
 //   GET  value.php?vintage_id=N[&size_ml=750]  → {value: {value, low, high, method, confidence, basis, sources[], as_of} | null,
 //                                                  estimate: the stored estimate row (or null), whatever wins}
 //   POST value.php {vintage_id, size_ml?, value, low?, high?, method, confidence?, basis?, sources?[]}
-//        → saves the estimate for that vintage + size (shared catalogue data, like market prices) → same as GET one
+//        → saves the estimate for that vintage + size (shared catalogue data, like market prices) → same as GET one.
+//        method 'manual' = typed in on the wine page: it always wins over shop prices until it's removed;
+//        an empty basis becomes "Set by <name>".
 //   POST value.php {vintage_id, size_ml?, delete: 1}  → removes the estimate
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/value_lib.php';
@@ -54,6 +56,8 @@ if ($value === null || $value > 1000000) fail(400, 'value must be a positive amo
 if (!in_array($m, VALUE_METHODS, true)) fail(400, 'method must be one of ' . implode(', ', VALUE_METHODS));
 if (!in_array($conf, VALUE_CONFIDENCE, true)) fail(400, 'confidence must be high, medium or low');
 if (($low !== null && $low > $value) || ($high !== null && $high < $value)) fail(400, 'low ≤ value ≤ high');
+$basis = trim((string)($d['basis'] ?? ''));
+if ($m === 'manual' && $basis === '') $basis = 'Set by ' . ($user['name'] ?: 'hand');
 $sources = array_values(array_filter(array_map('trim', (array)($d['sources'] ?? [])), fn($u) => preg_match('#^https?://#i', $u)));
 
 $pdo->prepare("INSERT INTO cellar_valuations (vintage_id, size_ml, value, low, high, method, confidence, basis, sources, valued_on, added_by)
@@ -61,6 +65,6 @@ $pdo->prepare("INSERT INTO cellar_valuations (vintage_id, size_ml, value, low, h
                ON DUPLICATE KEY UPDATE value = VALUES(value), low = VALUES(low), high = VALUES(high), method = VALUES(method),
                  confidence = VALUES(confidence), basis = VALUES(basis), sources = VALUES(sources), valued_on = VALUES(valued_on),
                  added_by = VALUES(added_by)")
-    ->execute([$vid, $size, $value, $low, $high, $m, $conf, mb_substr(trim((string)($d['basis'] ?? '')), 0, 500) ?: null,
+    ->execute([$vid, $size, $value, $low, $high, $m, $conf, mb_substr($basis, 0, 500) ?: null,
                $sources ? mb_substr(implode(' | ', $sources), 0, 4000) : null, $uid]);
 out(one_value($pdo, $vid, $size, $uid));
