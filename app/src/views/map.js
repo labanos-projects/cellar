@@ -1,9 +1,8 @@
 import { h, mount } from '../dom.js';
-import { api } from '../api.js';
 import { isSpirit } from '../wine.js';
 import { has } from '../features.js';
 import { mapManifest, mapSvg, countPlaces } from '../regions.js';
-import { row as cellarRow } from './cellar.js';
+import { row as cellarRow, cellarRows } from './cellar.js';
 import '../map.css';
 
 // Region maps (behind the region_maps flag): #/map → countries, #/map/fr → France with its wine regions,
@@ -18,13 +17,16 @@ const bottlesLabel = (n) => plural(n, 'bottle', 'bottles');
 
 // Remembered while the app is open: what you last selected on each map.
 const selected = {};
+let together = null;   // "You and Anders" when the map shows friends' cellars together
 
 export async function mapView(root, cc, regionId) {
   if (!has('region_maps')) {
     mount(root, header('Wine map', null, null), h('p', { class: 'empty-inline' }, 'The wine map isn’t switched on for you yet.'));
     return;
   }
-  const [m, all] = await Promise.all([mapManifest(), api.cellar()]);
+  // Mine, or the friends' cellars picked on the Cellar tab (Mine | Friends).
+  const [m, { rows: all, who }] = await Promise.all([mapManifest(), cellarRows()]);
+  together = who;
   const whiskyOn = has('whisky');
   const country = cc && cc !== 'whisky' ? m.countries.find((c) => c.id === cc) : null;
   if (cc && cc !== 'whisky' && !country) { location.hash = '#/map'; return; }
@@ -79,7 +81,8 @@ function goBack(up) {
 function header(title, subtitle, back) {
   return h('header', { class: 'top top-back' },
     h('button', { class: 'back', onclick: () => goBack(back), 'aria-label': 'Back' }, '‹'),
-    h('div', {}, h('h1', { class: 'title' }, title), subtitle ? h('p', { class: 'subtitle' }, subtitle) : null));
+    h('div', {}, h('h1', { class: 'title' }, title), subtitle ? h('p', { class: 'subtitle' }, subtitle) : null,
+      together ? h('p', { class: 'subtitle' }, `Together: ${together}`) : null));
 }
 
 // #/map (wine) and #/map/whisky — the countries that have a map, and how many bottles come from the rest.
@@ -144,7 +147,7 @@ async function drawMap(root, o) {
     mount(picked,
       h('div', { class: 'block-head' }, h('h2', {}, a.name), h('span', { class: 'hint' }, bottlesLabel(a.bottles))),
       a.rows.length ? h('div', { class: 'list' }, a.rows.map(cellarRow))
-        : h('p', { class: 'empty-inline' }, 'No bottles from here in your cellar.'));
+        : h('p', { class: 'empty-inline' }, together ? 'No bottles from here in these cellars.' : 'No bottles from here in your cellar.'));
     if (scroll) picked.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
