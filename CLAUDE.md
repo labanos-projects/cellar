@@ -107,7 +107,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (`whisky`, `region_maps` and `friends` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky`, `region_maps`, `friends` and `value` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -125,7 +125,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -191,6 +191,28 @@ changes as guarded `ALTER`s in try/catch, like di).
   the ECB is unreachable). No per-user currency yet.
 - Vintage page "Price" block: you paid vs. typical shop price, shop list collapsed by default, earlier checks.
 - Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
+
+## Cellar value (flag `value`)
+- `cellar_valuations` = one **estimate** per vintage + size, in DKK per bottle: `value`, `low`, `high`, `method`
+  (retail | retail_other_vintage | auction | comparable), `confidence` (high|medium|low), one-line `basis`, `sources`
+  (URLs joined by ` | `), `valued_on`. Shared catalogue data like `cellar_market_prices`, but kept apart so real shop offers
+  and estimates never mix. Created by `value_migrate()` in `php/value_lib.php` (like the friends tables, not in db_migrate.php).
+- **How a bottle's value is picked** (`vintage_values()` in value_lib.php): the newer of (1) the latest shop check in
+  `cellar_market_prices` (median of that day's *shop* offers; auction rows only when no shop had it) and (2) the stored
+  estimate; shop wins a tie; a shop check older than `SHOP_MAX_DAYS` (365) loses to any estimate. Neither: what you paid
+  (`paid`, low confidence); else unvalued. For sold-out whisky the "shop" median is often a rare-whisky dealer's asking price,
+  well above auction results. Peter chose to keep that (replacement cost, "for fun"); preferring auction results for spirits
+  is a small change in `vintage_values()` if ever wanted.
+- `cellar_value()` sums a user's in-cellar bottles (all / wine / spirit) with a low–high range and a split by method.
+- `value.php`: GET (my cellar: totals + rows) · GET `?vintage_id&size_ml` (one) · POST an estimate · POST `{delete:1}`.
+- App (`app/src/value.js` + `value.css`): value card on Insights under the bottle count (own cellar only, not in Friends mode;
+  "What it rests on" breakdown folded by default), a "Value ≈ … · method · confidence" line under the wine page's Price block
+  (basis + source links folded), and **Value, highest/lowest first** sorts on the Cellar list (per bottle, unvalued last;
+  each row shows its value while sorted that way).
+- **Estimates are researched by Claude with web searches (no Gemini spend)**, written as a CSV for Peter, then inserted with
+  `INSERT … ON DUPLICATE KEY UPDATE`. First run 2026-12-03: all of Peter's wine and Kasia's whisky. Rows with no live source
+  say "Not looked up: …" in `basis` and are low confidence. Magnums were valued at 2.2× the 75 cl estimate. New bottles get a
+  value once "Check prices" runs (Gemini) or Claude adds an estimate.
 
 ## Navigation & watchlist
 - Tab bar: Cellar · Voice · **camera** (big centre button → `#/scan`, the main way to add; lit on the Add screens) · **Watchlist** · **More**
