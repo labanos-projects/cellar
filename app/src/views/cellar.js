@@ -12,6 +12,40 @@ const state = { q: '', style: '', sort: 'producer', kind: '', missing: '' };
 // Friends view (flag 'friends'): whose cellars are in (null = everyone) and "ready to drink" only.
 const shared = { on: false, people: null, ready: false };
 
+// One row per vintage × size across the chosen cellars, each with owners: [{name, me, n}].
+function combineShared(people, rows) {
+  const name = Object.fromEntries(people.map((p) => [p.id, p]));
+  const by = new Map();
+  for (const r of rows) {
+    if (!shared.people.has(r.owner_id)) continue;
+    const k = `${r.vintage_id}|${r.size_ml}`;
+    let c = by.get(k);
+    if (!c) { c = { ...r, bottles: 0, owners: [] }; by.set(k, c); }
+    c.bottles += r.bottles;
+    c.owners.push({ name: name[r.owner_id]?.name || '?', me: !!name[r.owner_id]?.me, n: r.bottles });
+  }
+  for (const c of by.values()) c.owners.sort((a, b) => (b.me - a.me) || b.n - a.n);
+  return [...by.values()];
+}
+
+// Who's picked: everyone at first; ids that are no longer friends drop out.
+function pickPeople(people) {
+  const ids = new Set(people.map((p) => p.id));
+  if (shared.people) shared.people = new Set([...shared.people].filter((id) => ids.has(id)));
+  if (!shared.people || !shared.people.size) shared.people = ids;
+}
+
+// The rows Insights and the maps work on: my cellar, or — in Friends mode — the combined cellars
+// picked under "Whose cellars". `who` names them ("You, Anders and Kasia"), null for my own cellar.
+export async function cellarRows() {
+  if (!(shared.on && has('friends'))) return { rows: await api.cellar(), who: null };
+  const { people, rows } = await api.shared();
+  pickPeople(people);
+  const names = people.filter((p) => shared.people.has(p.id)).map((p) => (p.me ? 'You' : p.name));
+  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+  return { rows: combineShared(people, rows), who };
+}
+
 // Open the cellar in Friends mode, optionally with one person picked (used by the Friends page).
 export function showShared({ only = null } = {}) {
   Object.assign(shared, { on: true, people: only ? new Set([only]) : null });
@@ -77,17 +111,6 @@ export async function cellarView(root) {
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
-  // From Insights: "Whisky only" / "Wine with no region" — tap ✕ to show everything again.
-  function onlyBanner() {
-    if (!state.kind && !state.missing) return null;
-    const what = state.kind === 'spirit' ? 'Whisky' : state.kind === 'wine' ? 'Wine' : 'Bottles';
-    const banner = h('div', { class: 'only-banner' },
-      h('span', {}, state.missing ? `${what} with no ${MISSING[state.missing] || state.missing} set` : `${what} only`),
-      h('button', { type: 'button', class: 'only-clear', 'aria-label': 'Show everything',
-        onclick: () => { state.kind = ''; state.missing = ''; banner.remove(); draw(); } }, '✕'));
-    return banner;
-  }
-
   // Wine-only and whisky-only cellars don't need the other kind's sort.
   const spirits = allRows.filter(isSpirit).length;
   const sorts = SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length));
@@ -105,9 +128,20 @@ export async function cellarView(root) {
       h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
     modeSwitch(() => cellarView(root)),
     allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
-    onlyBanner(),
+    onlyBanner(draw),
     list);
   draw();
+}
+
+// From Insights: "Whisky only" / "Wine with no region" — tap ✕ to show everything again.
+function onlyBanner(draw) {
+  if (!state.kind && !state.missing) return null;
+  const what = state.kind === 'spirit' ? 'Whisky' : state.kind === 'wine' ? 'Wine' : 'Bottles';
+  const banner = h('div', { class: 'only-banner' },
+    h('span', {}, state.missing ? `${what} with no ${MISSING[state.missing] || state.missing} set` : `${what} only`),
+    h('button', { type: 'button', class: 'only-clear', 'aria-label': 'Show everything',
+      onclick: () => { state.kind = ''; state.missing = ''; banner.remove(); draw(); } }, '✕'));
+  return banner;
 }
 
 // Also used under the region maps (views/map.js).
@@ -166,33 +200,18 @@ function ownersLine(r) {
 // "Ready to drink" to find bottles for an evening; sort and search work as in my own cellar.
 async function sharedView(root) {
   const { people, rows } = await api.shared();
-  const name = Object.fromEntries(people.map((p) => [p.id, p]));
   const list = h('div', { class: 'list' });
-  const subtitle = h('p', { class: 'subtitle' });
+  const subtitle = h('span', {});
   const friendsCount = people.filter((p) => !p.me).length;
-  if (shared.people) shared.people = new Set([...shared.people].filter((id) => name[id]));
-  if (!shared.people || !shared.people.size) shared.people = new Set(people.map((p) => p.id));
-
-  // One row per vintage × size across the chosen cellars.
-  const combine = () => {
-    const by = new Map();
-    for (const r of rows) {
-      if (!shared.people.has(r.owner_id)) continue;
-      const k = `${r.vintage_id}|${r.size_ml}`;
-      let c = by.get(k);
-      if (!c) { c = { ...r, bottles: 0, owners: [] }; by.set(k, c); }
-      c.bottles += r.bottles;
-      c.owners.push({ name: name[r.owner_id]?.name || '?', me: !!name[r.owner_id]?.me, n: r.bottles });
-    }
-    for (const c of by.values()) c.owners.sort((a, b) => (b.me - a.me) || b.n - a.n);
-    return [...by.values()];
-  };
+  pickPeople(people);
 
   const draw = () => {
-    const all = combine();
+    const all = combineShared(people, rows);
     const q = state.q.toLowerCase();
     let shown = all.filter((r) =>
       (!state.style || r.style === state.style) &&
+      (!state.kind || (state.kind === 'spirit') === isSpirit(r)) &&
+      (!state.missing || !String(r[state.missing] ?? '').trim()) &&
       (!shared.ready || isSpirit(r) || READY.has(windowStatus(r).key)) &&
       (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage), r.bottler, r.cask, r.edition, r.spirit_type].join(' ').toLowerCase().includes(q)));
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
@@ -230,7 +249,10 @@ async function sharedView(root) {
 
   mount(root,
     h('header', { class: 'top' },
-      h('div', {}, h('h1', { class: 'title' }, 'Cellar'), subtitle),
+      h('div', {}, h('h1', { class: 'title' }, 'Cellar'),
+        h('p', { class: 'subtitle subtitle-row' }, subtitle,
+          // Insights and maps follow the switch: they show the cellars picked below.
+          friendsCount ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Insights for these cellars', title: 'Insights for these cellars' }, insightsIcon()) : null)),
       h('a', { class: 'btn btn-round', href: '#/friends', 'aria-label': 'Friends', title: 'Friends' }, '+')),
     modeSwitch(() => cellarView(root)),
     friendsCount
@@ -240,6 +262,7 @@ async function sharedView(root) {
           h('div', { class: 'filter-row' }, sortSel,
             toggleChip('Ready to drink', () => shared.ready, () => { shared.ready = !shared.ready; }, ' chip-ready')))
       : null,
+    friendsCount ? onlyBanner(draw) : null,
     friendsCount ? list : h('div', { class: 'empty' },
       h('p', {}, 'No friends here yet. Invite someone and you’ll see each other’s bottles side by side.'),
       h('a', { class: 'btn btn-primary', href: '#/friends' }, 'Invite a friend')));
