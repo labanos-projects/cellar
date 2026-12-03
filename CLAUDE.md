@@ -140,7 +140,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 - **Search** (Add screen): local catalogue search as you type, plus "Look up “…”" (or Enter) which sends the
   text to `scan.php {text}` → Gemini + `google_search` identifies the wine and also picks out qty, price
   (per bottle / for all), currency and shop → same confirm screen as a photo (`lookUp()` in scan.js).
-- **Voice assistant**: mic in the middle of the tab bar → `src/assistant.js` (bottom sheet). It **records**
+- **Voice assistant**: *Voice* tab (mic, second in the tab bar) → `src/assistant.js` (bottom sheet). It **records**
   (`src/voice.js`: getUserMedia + MediaRecorder, level ring + clock, no live transcript, no stop-on-silence;
   tap to stop, 60 s cap) and converts to 16 kHz mono WAV in the browser (falls back to webm/m4a) →
   `voice.php {audio, mime}` → Gemini **listens to the audio itself** together with a compact list of the
@@ -193,7 +193,8 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
 
 ## Navigation & watchlist
-- Tab bar: Cellar · Add · mic · **Watchlist** · **More** (More holds Drunk, Features for admins, app version and log out).
+- Tab bar: Cellar · Voice · **camera** (big centre button → `#/scan`, the main way to add; lit on the Add screens) · **Watchlist** · **More**
+  (More holds Drunk, Features for admins, app version and log out). Add by name: "Search or speak instead" on the scan screen, or + on the Cellar tab.
 - **Cellar insights** (`#/insights`, `views/insights.js`): icon button next to the bottle count on the Cellar tab. Bottle counts
   split by type/country/region/grapes/drinking window (wine) and region/country/distillery/type/age/bottling (whisky);
   "Not set" rows open the cellar filtered to bottles missing that field (`filterCellar({missing})`).

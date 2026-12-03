@@ -1,10 +1,11 @@
 /* ── Voice assistant ────────────────────────────────────── */
 .tabs.with-mic { grid-template-columns: repeat(2, 1fr) 76px repeat(2, 1fr); }
 .tab-mic { display: grid; place-items: center; }
-.tab-mic button { width: 58px; height: 58px; margin-top: -22px; border-radius: 50%; border: 4px solid var(--stone);
+.tab-mic button, .tab-mic a { width: 58px; height: 58px; margin-top: -22px; border-radius: 50%; border: 4px solid var(--stone);
   background: var(--garnet); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px rgba(30, 35, 38, .18); }
 .tab-mic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-.tab-mic button:active { background: var(--garnet-ink); }
+.tab-mic button:active, .tab-mic a:active, .tab-mic a.active { background: var(--garnet-ink); }
+.tab-btn { border: 0; background: none; padding: 0; font-family: inherit; line-height: inherit; height: 100%; cursor: pointer; }
 .assistant { max-height: 92dvh; }
 .assistant-inner { display: grid; gap: 12px; padding: 20px 20px calc(20px + var(--safe-bottom)); }
 .assistant-body { display: grid; gap: 12px; }
