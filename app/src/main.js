@@ -18,7 +18,7 @@ import './friends.css';
 import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
-import { openAssistant, micIcon } from './assistant.js';
+import { openAssistant } from './assistant.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
@@ -36,10 +36,13 @@ const routes = [
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
 
+// The big button in the middle: camera → scan a label (the main way to add). Voice sits in the tab row.
+const CAMERA = 'M3 8.5a2 2 0 0 1 2-2h2.2l1.5-2h6.6l1.5 2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 9.6a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4';
+const MIC = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3';
+
 // Cellar: three bottles, one in front (same shape as public/icon.svg).
 const TABS = [
   ['cellar', '#/', 'Cellar', 'M8 12C7.4 11 7 10.4 7 9V5.5H5V9C5 10.5 2.5 11 2.5 13V21.5H8M16 12C16.6 11 17 10.4 17 9V5.5H19V9C19 10.5 21.5 11 21.5 13V21.5H16M10.5 2.5H13.5V6.5C13.5 8.5 16 9 16 11.5V21.5H8V11.5C8 9 10.5 8.5 10.5 6.5ZM10 15h4'],
-  ['add', '#/add', 'Add', 'M12 5v14M5 12h14'],
   ['watch', '#/watch', 'Watchlist', 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6'],
   ['more', '#/more', 'More', 'M4 7h16M4 12h16M4 17h16'],
 ];
@@ -88,12 +91,15 @@ function render() {
   const tabLink = ([key, href, label, d]) =>
     h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false },
       icon(d), h('span', {}, label));
-  // The mic in the middle opens the voice assistant from any screen.
+  // Middle: the camera opens label scanning (Add screens count as its tab). Voice (add, drink or find
+  // by speaking) is the second tab and opens the assistant sheet from any screen.
   const nav = h('nav', { class: 'tabs with-mic', 'aria-label': 'Main' },
-    TABS.slice(0, 2).map(tabLink),
-    h('div', { class: 'tab-mic' }, h('button', { type: 'button', 'aria-label': 'Voice: add, drink or find',
-      onclick: () => openAssistant({ onChange: render }) }, micIcon())),
-    TABS.slice(2).map(tabLink));
+    tabLink(TABS[0]),
+    h('button', { type: 'button', class: 'tab tab-btn', 'aria-label': 'Voice: add, drink or find',
+      onclick: () => openAssistant({ onChange: render }) }, icon(MIC), h('span', {}, 'Voice')),
+    h('div', { class: 'tab-mic' }, h('a', { href: '#/scan', class: tab === 'add' ? 'active' : '', 'aria-label': 'Scan a label',
+      'aria-current': tab === 'add' ? 'page' : false }, icon(CAMERA))),
+    TABS.slice(1).map(tabLink));
   mount(app, main, nav);
   window.scrollTo(0, 0);
   Promise.resolve(view(main, ...params)).catch((e) => {
