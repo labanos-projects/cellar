@@ -17,6 +17,12 @@ if (!gemini_ready()) {
 }
 @set_time_limit(90);
 
+// Every request that gets this far leaves one row in cellar_scan_log — also failed ones (fail() exits,
+// timeouts are fatal), so the log is written from a shutdown function with whatever is known by then.
+$SCAN = ['user_id' => (int)$user['id'], 'T' => $T0, 'source' => 'photo'];
+ob_start();
+register_shutdown_function('scan_log_write', $pdo);
+
 $in = body();
 $timing = [];
 $lap = function ($k) use (&$timing, &$T0) { $t = microtime(true); $timing[$k] = (int)round(($t - $T0) * 1000); $T0 = $t; };
@@ -26,13 +32,16 @@ $thinking = 'LOW';
 if (!empty($user['is_admin']) && in_array($in['thinking'] ?? '', ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'], true)) $thinking = $in['thinking'];
 $text = trim(preg_replace('/\s+/u', ' ', (string)($in['text'] ?? '')));
 $photo_url = null;
+$SCAN['thinking'] = $thinking;
 if ($text !== '') {
+    $SCAN['source'] = 'text'; $SCAN['query'] = mb_substr($text, 0, 500);
     if (mb_strlen($text) > 500) fail(400, 'Keep the description under 500 characters');
 } else {
     // ── 1. Validate and store the photo ─────────────────────────────────────────
     $b64 = preg_replace('/^data:[^,]*,/', '', (string)($in['image'] ?? ''));
     $bin = base64_decode($b64, true);
     if (!$bin) fail(400, 'image (base64) required');
+    $SCAN['image_bytes'] = strlen($bin);
     if (strlen($bin) > 6 * 1024 * 1024) fail(413, 'Photo is too large — max 6 MB');
     $info = @getimagesizefromstring($bin);
     $types = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
@@ -95,6 +104,7 @@ $wine_only = ['subregion', 'appellation', 'classification', 'grapes', 'drink_fro
 $drop = $mode === 'wine' ? $spirit_only : ($mode === 'spirit' ? $wine_only : []);
 $schema['properties'] = array_diff_key($schema['properties'], array_flip($drop));
 $schema['required'] = array_values(array_diff($schema['required'], $drop));
+$SCAN['mode'] = $mode;
 if ($mode === 'spirit') {
     $prompt = "This is a photo of a whisky or other spirits bottle label, taken to catalogue the bottle in a private cellar app. "
             . "Read the label and fill every field: the distillery as producer, the expression as wine_name, and the bottling details "
@@ -250,4 +260,45 @@ $timing += ['gemini_calls' => $g['calls'], 'gemini_http' => $g['codes'], 'retry_
             'input_tokens' => $g['input_tokens'], 'thinking' => $thinking, 'mode' => $mode, 'total' => array_sum(array_intersect_key($timing, array_flip(['start', 'photo', 'gemini', 'match'])))];
 header('Server-Timing: ' . implode(', ', array_map(fn($k) => "$k;dur={$timing[$k]}", array_filter(['start', 'photo', 'gemini', 'match'], fn($k) => isset($timing[$k])))));
 error_log('scan timing: ' . json_encode($timing));
+$SCAN += ['photo_url' => $photo_url, 'kind' => $out['kind'], 'confidence' => $out['confidence'],
+          'match_count' => count($matches), 'best_score' => $matches ? (int)$matches[0]['score'] : null, 'timing' => $timing];
 out(['label' => $out, 'matches' => $matches, 'photo_url' => $photo_url, 'model' => GEMINI_MODEL, 'timing' => $timing]);
+
+// Shutdown: write this request's row to cellar_scan_log. Never breaks the response.
+function scan_log_write($pdo) {
+    global $SCAN;
+    $body = (string)ob_get_contents();
+    if (ob_get_level()) ob_end_flush();
+    try {
+        $code = (int)http_response_code() ?: 200;
+        $err = null;
+        $last = error_get_last();
+        if ($last && in_array($last['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+            $code = $code === 200 ? 500 : $code;
+            $err = 'PHP: ' . $last['message'];
+        } elseif ($code >= 400) {
+            $err = (string)((json_decode($body, true)['error'] ?? null) ?: substr($body, 0, 200));
+        }
+        $t = $SCAN['timing'] ?? [];
+        $g = $GLOBALS['GEMINI_STATS'] ?? [];
+        $pdo->prepare("INSERT INTO cellar_scan_log (user_id, source, mode, thinking, model, app_version, http_status, ok, error,
+                total_ms, photo_ms, gemini_ms, match_ms, gemini_calls, gemini_call_ms, gemini_codes, retry_wait_ms,
+                input_tokens, output_tokens, thoughts_tokens, image_bytes, kind, confidence, match_count, best_score, photo_url, query)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+            ->execute([
+                $SCAN['user_id'], $SCAN['source'], $SCAN['mode'] ?? null, $SCAN['thinking'] ?? null,
+                defined('GEMINI_MODEL') ? GEMINI_MODEL : null,
+                substr((string)($_SERVER['HTTP_X_APP_VERSION'] ?? ''), 0, 20) ?: null,
+                $code, $code < 400 ? 1 : 0, $err !== null ? mb_substr($err, 0, 500) : null,
+                (int)round((microtime(true) - $SCAN['T']) * 1000),
+                $t['photo'] ?? null, $t['gemini'] ?? null, $t['match'] ?? null,
+                $g['calls'] ?? null, $g['call_ms'] ?? null,
+                !empty($g['codes']) ? substr(implode(',', $g['codes']), 0, 60) : null,
+                $g['wait_ms'] ?? null, $g['input_tokens'] ?? null, $g['output_tokens'] ?? null, $g['thoughts_tokens'] ?? null,
+                $SCAN['image_bytes'] ?? null, $SCAN['kind'] ?? null, $SCAN['confidence'] ?? null,
+                $SCAN['match_count'] ?? null, $SCAN['best_score'] ?? null, $SCAN['photo_url'] ?? null, $SCAN['query'] ?? null,
+            ]);
+    } catch (Throwable $e) {
+        error_log('scan log: ' . $e->getMessage());
+    }
+}

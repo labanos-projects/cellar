@@ -11,7 +11,7 @@
 
 function run_migrations($pdo) {
 
-    // ── Auth ─────────────────────────────────────────────────────────────────────────
+    // ── Auth ───────────────────────────────────────────────────────────────────────────
     // Logins use the shared `users` table (same email/password as investtracker),
     // but sessions live here so logging into the cellar doesn't rotate
     // users.api_token and log you out of investtracker. Only a SHA-256 of the
@@ -118,7 +118,7 @@ function run_migrations($pdo) {
         CONSTRAINT fk_price_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    // ── User data ─────────────────────────────────────────────────────────────────
+    // ── User data ────────────────────────────────────────────────────────────────────────────
     // Where bottles are kept: "Vinkøleskab", "Kælder – reol A", "Lager hos X".
     $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_locations (
         id           INT AUTO_INCREMENT PRIMARY KEY,
@@ -323,6 +323,44 @@ function run_migrations($pdo) {
         PRIMARY KEY (user_id, vintage_id),
         CONSTRAINT fk_myr_user    FOREIGN KEY (user_id)    REFERENCES users(id)           ON DELETE CASCADE,
         CONSTRAINT fk_myr_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // One row per scan.php request (photo or typed/spoken look-up): where the time went, Gemini status codes,
+    // retries and tokens, and how it ended. For "how is scanning doing" — no Gemini calls of its own.
+    // A saved bottle can be traced back through photo_url (= cellar_bottles.photo_url / label_image_url).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_scan_log (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        user_id         INT NULL,
+        created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        source          ENUM('photo','text') NOT NULL,
+        mode            VARCHAR(10) NULL COMMENT 'wine | spirit | both (fields asked for)',
+        thinking        VARCHAR(10) NULL,
+        model           VARCHAR(60) NULL,
+        app_version     VARCHAR(20) NULL,
+        http_status     SMALLINT NOT NULL,
+        ok              TINYINT(1) NOT NULL,
+        error           VARCHAR(500) NULL,
+        total_ms        INT NULL,
+        photo_ms        INT NULL,
+        gemini_ms       INT NULL,
+        match_ms        INT NULL,
+        gemini_calls    TINYINT UNSIGNED NULL,
+        gemini_call_ms  INT NULL COMMENT 'time inside Gemini HTTP calls (excl. retry waits)',
+        gemini_codes    VARCHAR(60) NULL COMMENT 'HTTP code per call, comma separated',
+        retry_wait_ms   INT NULL,
+        input_tokens    INT NULL,
+        output_tokens   INT NULL,
+        thoughts_tokens INT NULL,
+        image_bytes     INT NULL,
+        kind            VARCHAR(10) NULL COMMENT 'what the label turned out to be',
+        confidence      VARCHAR(10) NULL,
+        match_count     TINYINT UNSIGNED NULL,
+        best_score      TINYINT UNSIGNED NULL,
+        photo_url       VARCHAR(500) NULL,
+        query           VARCHAR(500) NULL,
+        KEY idx_scan_created (created_at),
+        KEY idx_scan_user (user_id, created_at),
+        CONSTRAINT fk_scan_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
     // ── Later changes (guarded, idempotent) ───────────────────────────────
