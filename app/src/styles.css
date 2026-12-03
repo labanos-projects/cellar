@@ -28,6 +28,12 @@ body {
 }
 #app { min-height: 100dvh; }
 a { color: inherit; }
+/* No double-tap zoom on controls: rapid taps on +/−, chips and toggles stay taps (iOS otherwise zooms).
+   Pinch zoom still works everywhere, and double-tap zoom still works on plain text. */
+a, button, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="switch"],
+.tabs, .seg, .stepper {
+  touch-action: manipulation;
+}
 :focus-visible { outline: 2px solid var(--garnet); outline-offset: 2px; border-radius: 4px; }
 
 .screen {
@@ -35,7 +41,7 @@ a { color: inherit; }
   padding: calc(var(--safe-top) + 16px) 16px calc(var(--tabbar) + var(--safe-bottom) + 24px);
 }
 
-/* ── Header ─────────────────────────────────────────────── */
+/* ── Header ───────────────────────────────────────────── */
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .top-back { align-items: center; justify-content: flex-start; }
 .title { font: 600 2rem/1.1 var(--serif); margin: 4px 0 2px; letter-spacing: -0.01em; }
@@ -43,7 +49,7 @@ a { color: inherit; }
 .subtitle { margin: 0; color: var(--slate); font-size: .9rem; }
 .back { border: 0; background: none; font-size: 2rem; line-height: 1; padding: 0 12px 4px 0; color: var(--ink); cursor: pointer; }
 
-/* ── Buttons & links ────────────────────────────────────── */
+/* ── Buttons & links ──────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 18px; border-radius: 10px;
@@ -65,7 +71,7 @@ a { color: inherit; }
 .link { border: 0; background: none; padding: 8px 4px; color: var(--garnet); font: 600 .9rem var(--sans); cursor: pointer; text-decoration: none; }
 .link-danger { color: #8E2B1F; }
 
-/* ── Filters ────────────────────────────────────────────── */
+/* ── Filters ──────────────────────────────────────────── */
 .filters { display: grid; gap: 10px; margin-bottom: 14px; }
 .search, input, select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px;
@@ -104,7 +110,7 @@ input:disabled { opacity: .5; }
 }
 .select-small:hover { border-color: var(--slate); }
 
-/* ── Wine rows ──────────────────────────────────────────── */
+/* ── Wine rows ────────────────────────────────────────── */
 .list { display: grid; }
 .list-group { font: 600 .95rem var(--serif); color: var(--slate); margin: 18px 0 4px; }
 .wine-row {
@@ -150,7 +156,7 @@ button.wine-row { cursor: pointer; }
 .is-hold .band-window { background: #9AA3AB; }
 .is-empty .band-text { font-style: italic; }
 
-/* ── Detail ─────────────────────────────────────────────── */
+/* ── Detail ───────────────────────────────────────────── */
 .label-card {
   display: grid; grid-template-columns: 10px 1fr; gap: 16px;
   background: var(--paper); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 20px 18px;
@@ -178,7 +184,7 @@ button.wine-row { cursor: pointer; }
 .facts dd { margin: 0; }
 .account { display: flex; align-items: center; justify-content: space-between; margin-top: 40px; }
 
-/* ── Forms ──────────────────────────────────────────────── */
+/* ── Forms ────────────────────────────────────────────── */
 .form { display: grid; gap: 14px; }
 .field { display: grid; gap: 4px; }
 .field > span { font-size: .85rem; font-weight: 600; color: var(--slate); }
@@ -197,19 +203,19 @@ button.wine-row { cursor: pointer; }
 .choice { min-height: 44px; border-radius: 10px; border: 1px solid var(--rule); background: var(--paper); font: 500 .95rem var(--sans); color: var(--ink); cursor: pointer; }
 .choice.on { border-color: var(--garnet); box-shadow: inset 0 0 0 1px var(--garnet); color: var(--garnet); }
 
-/* ── Empty states ───────────────────────────────────────── */
+/* ── Empty states ─────────────────────────────────────── */
 .empty { text-align: center; padding: 48px 16px; display: grid; gap: 14px; justify-items: center; color: var(--slate); }
 .empty p { margin: 0; font: 1.15rem var(--serif); color: var(--ink); }
 .empty-inline { color: var(--slate); padding: 16px 0; margin: 0; }
 
-/* ── Login ──────────────────────────────────────────────── */
+/* ── Login ────────────────────────────────────────────── */
 .login { max-width: 380px; margin: 0 auto; padding: calc(var(--safe-top) + 12vh) 24px 40px; }
 .login-mark img { display: block; border-radius: 16px; }
 .login-title { font: 600 2.4rem/1 var(--serif); margin: 20px 0 6px; }
 .login-sub { color: var(--slate); margin: 0 0 24px; }
 .login-form { display: grid; gap: 14px; }
 
-/* ── Bottom tabs ────────────────────────────────────────── */
+/* ── Bottom tabs ──────────────────────────────────────── */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: grid; grid-template-columns: repeat(4, 1fr);
@@ -221,7 +227,7 @@ button.wine-row { cursor: pointer; }
 .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tab.active { color: var(--garnet); }
 
-/* ── Sheet (dialog) ───────────────────────────────────── */
+/* ── Sheet (dialog) ─────────────────────────────────── */
 .sheet {
   border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 640px;
   border-radius: 18px 18px 0 0; background: var(--paper); color: var(--ink);
@@ -234,7 +240,7 @@ button.wine-row { cursor: pointer; }
 .sheet[open] { animation: sheet-up .22s ease-out; }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
 
-/* ── Toast ──────────────────────────────────────────────── */
+/* ── Toast ────────────────────────────────────────────── */
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-bottom) + 14px); z-index: 20;
   transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
@@ -252,7 +258,7 @@ button.wine-row { cursor: pointer; }
   .screen { padding-top: 32px; }
 }
 
-/* ── Scan ─────────────────────────────────────────────── */
+/* ── Scan ───────────────────────────────────────────── */
 .btn-shoot { min-height: 56px; font-size: 1.05rem; gap: 10px; }
 .btn-shoot .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .scan-cta { margin: 0 0 6px; }
@@ -299,7 +305,7 @@ button.wine-row { cursor: pointer; }
 .label-photo img { display: block; width: 84px; height: 112px; object-fit: cover; border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
-/* ── Prices ─────────────────────────────────────────────── */
+/* ── Prices ───────────────────────────────────────────── */
 .price-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .price-head > span { font-size: .85rem; font-weight: 600; color: var(--slate); }
 .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
