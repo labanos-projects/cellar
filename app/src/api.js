@@ -85,6 +85,9 @@ export const api = {
   uploadPhoto: (image) => call('POST', 'photo.php', { body: { image } }),
   prices: (vintage_id, size_ml) => call('GET', 'prices.php', { query: { vintage_id, size_ml } }),
   checkPrices: (vintage_id, size_ml, force) => call('POST', 'prices.php', { body: { vintage_id, size_ml, force: force ? 1 : 0 } }),
+  // Cellar value (flag 'value'): the whole cellar, or one vintage + size.
+  cellarValue: () => call('GET', 'value.php'),
+  vintageValue: (vintage_id, size_ml) => call('GET', 'value.php', { query: { vintage_id, size_ml } }),
 
   ensureVintage: (b) => call('POST', 'vintages.php', { body: b }),
 
