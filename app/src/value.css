@@ -17,3 +17,6 @@
 .val-basis summary { color: var(--slate); cursor: pointer; }
 .val-basis p, .val-basis ul { margin: 6px 0 0; }
 .val-basis ul { padding-left: 18px; }
+
+/* Cellar list sorted by value: the bottle's value under the count. */
+.row-value { font-size: .78rem; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -4,6 +4,7 @@ import '../insights.css';
 import '../whisky.css';
 import '../search.css';
 import { has } from '../features.js';
+import { kr } from '../value.js';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
 
 // Remembered for the session so going back to the list keeps your filters.
@@ -60,6 +61,8 @@ export function filterCellar({ q = '', style = '', kind = '', missing = '' } = {
 const MISSING = { region: 'region', country: 'country', style: 'type', spirit_type: 'type', producer_name: 'producer' };
 
 const SORTS = [['producer', 'Producer'], ['drink', 'Drink first'], ['vintage', 'Vintage'], ['age', 'Age (whisky)']];
+// Value sorts (flag 'value', my own cellar only): per bottle, unvalued bottles always last.
+const VALUE_SORTS = [['value_desc', 'Value, highest first'], ['value_asc', 'Value, lowest first']];
 const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
 
 // Mine | Friends switch at the top of the Cellar tab.
@@ -74,8 +77,10 @@ const READY = new Set(['ready', 'peak', 'soon', 'past']);
 
 export async function cellarView(root) {
   if (shared.on && has('friends')) return sharedView(root);
-  const allRows = await api.cellar();
-  const rows = allRows;
+  const [allRows, worth] = await Promise.all([api.cellar(), has('value') ? api.cellarValue().catch(() => null) : null]);
+  // Estimated value per bottle for each vintage + size (null = no shop price or estimate yet).
+  const valueOf = new Map((worth?.rows || []).map((v) => [`${v.vintage_id}:${v.size_ml}`, v.value?.value ?? null]));
+  const rows = allRows.map((r) => ({ ...r, _value: valueOf.get(`${r.vintage_id}:${r.size_ml}`) ?? null }));
   const total = allRows.reduce((n, r) => n + Number(r.bottles), 0);
   const list = h('div', { class: 'list' });
 
@@ -89,6 +94,11 @@ export async function cellarView(root) {
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
     if (state.sort === 'vintage') shown = [...shown].sort((a, b) => (a.vintage || 9999) - (b.vintage || 9999));
     if (state.sort === 'age') shown = [...shown].sort((a, b) => (Number(b.age_years) || -1) - (Number(a.age_years) || -1));
+    const byValue = state.sort === 'value_desc' || state.sort === 'value_asc';
+    if (byValue) {
+      const dir = state.sort === 'value_desc' ? -1 : 1;
+      shown = [...shown].sort((a, b) => (a._value === null) - (b._value === null) || dir * ((a._value ?? 0) - (b._value ?? 0)));
+    }
 
     if (!allRows.length) {
       mount(list, h('div', { class: 'empty' },
@@ -98,7 +108,12 @@ export async function cellarView(root) {
       return;
     }
     if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, 'No bottles match these filters.')); return; }
-    mount(list, shown.map(row));
+    // Sorted by value: show each bottle's value under the count.
+    mount(list, shown.map((r) => {
+      const el = row(r);
+      if (byValue) el.querySelector('.wine-side')?.append(h('span', { class: 'row-value' }, r._value === null ? 'no value' : `≈ ${kr(r._value)}`));
+      return el;
+    }));
   };
 
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search producer, wine, region…', value: state.q,
@@ -113,7 +128,7 @@ export async function cellarView(root) {
 
   // Wine-only and whisky-only cellars don't need the other kind's sort.
   const spirits = allRows.filter(isSpirit).length;
-  const sorts = SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length));
+  const sorts = [...SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length)), ...(worth ? VALUE_SORTS : [])];
   if (!sorts.some(([k]) => k === state.sort)) state.sort = 'producer';
   const sortSel = h('select', { class: 'select-small', 'aria-label': 'Sort', onchange: (e) => { state.sort = e.target.value; draw(); } },
     sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
