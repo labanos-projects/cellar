@@ -20,3 +20,6 @@
 
 /* Cellar list sorted by value: the bottle's value under the count. */
 .row-value { font-size: .78rem; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Wine page: Edit / Set a value next to the value line. */
+.val-line .val-edit { padding: 0 4px; font-size: .85rem; }
