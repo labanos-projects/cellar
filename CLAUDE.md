@@ -241,6 +241,9 @@ changes as guarded `ALTER`s in try/catch, like di).
 - **UI**: More → Friends (`views/friends.js`); Cellar tab **Mine | Friends** switch → combined list grouped by vintage+size
   with "You ×2 · Anders ×3", *Whose cellars* chips (pick who's coming), *Ready to drink* (ready/peak/soon/past; whisky
   always), sort incl. *Expert score*. Wine page: *In friends' cellars* block.
+- **Insights and region maps follow the switch**: `cellarRows()` in `views/cellar.js` gives my cellar, or in Friends mode the
+  combined rows of the picked cellars (`who` = "You and Anders", shown as "Together: …"). Insights rows open the
+  Friends list filtered (kind / missing / search), with an insights icon next to the count there too.
 - Both sides need the flag on: an endpoint answers 404 otherwise, and the invite page says so.
 
 ## Database — how I (Claude) work with it
