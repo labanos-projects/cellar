@@ -264,6 +264,10 @@ export async function vintageView(root, id) {
     }).catch(() => {});
   }
 
+  // Whisky: the size(s) of my bottles of this bottling, standard 70 cl included ("70 cl", "70 cl, 5 cl").
+  const cl = (ml) => (ml >= 1000 ? `${String(ml / 1000).replace('.', ',')} l` : `${String(ml / 10).replace('.', ',')} cl`);
+  const sizes = [...new Set((bottles.length ? bottles : gone).map((b) => Number(b.size_ml)).filter(Boolean))]
+    .sort((a, b) => b - a).map(cl).join(', ');
   const grapes = (wine.grapes || []).map((g) => g.percent ? `${g.name} ${g.percent}%` : g.name).join(', ');
   const facts = spirit ? [
     ['Type', wine.spirit_type],
@@ -273,6 +277,7 @@ export async function vintageView(root, id) {
     ['Bottled', Number(v.bottled_year) ? String(v.bottled_year) : ''],
     ['Age', Number(v.age_years) ? `${String(Number(v.age_years)).replace('.', ',')} years` : 'No age statement'],
     ['Strength', abvLabel(v)],
+    ['Bottle size', sizes],
     ['Cask', v.cask],
     ['Cask no.', v.cask_no],
     ['Edition', v.edition],
