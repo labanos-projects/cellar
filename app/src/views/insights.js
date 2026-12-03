@@ -1,8 +1,7 @@
 import { h, mount } from '../dom.js';
-import { api } from '../api.js';
 import { has } from '../features.js';
 import { styleLabel, windowStatus, isSpirit } from '../wine.js';
-import { filterCellar } from './cellar.js';
+import { filterCellar, cellarRows } from './cellar.js';
 import '../insights.css';
 
 // Insights: how the bottles in the cellar split — by type, country, grapes …
@@ -77,7 +76,8 @@ function split(rows, [, , value, order, filter, field, byStyle]) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export async function insightsView(root) {
-  const all = await api.cellar();
+  // Mine, or the friends' cellars picked on the Cellar tab (Mine | Friends).
+  const { rows: all, who } = await cellarRows();
   const byKind = { wine: all.filter((r) => !isSpirit(r)), spirit: all.filter((r) => isSpirit(r)) };
   const kinds = has('whisky') && byKind.spirit.length ? ['wine', 'spirit'] : ['wine'];
   if (!kinds.includes(state.kind)) state.kind = 'wine';
@@ -112,7 +112,7 @@ export async function insightsView(root) {
         onclick: () => { state.view[state.kind] = k; draw(); } }, label)));
 
     if (!rows.length) {
-      mount(body, kindSwitch, h('p', { class: 'empty-inline' }, 'Nothing in the cellar yet.'));
+      mount(body, kindSwitch, h('p', { class: 'empty-inline' }, who ? 'Nothing in these cellars yet.' : 'Nothing in the cellar yet.'));
       return;
     }
 
@@ -139,13 +139,14 @@ export async function insightsView(root) {
       h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${l} ${n}`).join(', ') },
         blocks.map(([l, n, c]) => h('span', { class: c.class, style: { flexGrow: String(n), ...c.style }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),
       h('ul', { class: 'ins-list' }, parts.map(row)),
-      h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? 'Tap a row to see those bottles in your cellar.' : ''));
+      h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? `Tap a row to see those bottles in ${who ? 'the cellar list' : 'your cellar'}.` : ''));
   };
 
   mount(root,
     h('header', { class: 'top top-back' },
       h('button', { class: 'back', onclick: () => { location.hash = '#/'; }, 'aria-label': 'Back to the cellar' }, '‹'),
-      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'), h('p', { class: 'subtitle' }, 'How your cellar is made up, in bottles')),
+      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'),
+        h('p', { class: 'subtitle' }, who ? `Together: ${who}` : 'How your cellar is made up, in bottles')),
       // The map of what you're looking at: the whisky map when Insights shows whisky.
       has('region_maps') ? h('a', { class: 'btn btn-small map-open', href: '#/map',
         onclick: (e) => { e.preventDefault(); location.hash = state.kind === 'spirit' ? '#/map/whisky' : '#/map'; } }, 'Map') : null),
