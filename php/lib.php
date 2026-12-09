@@ -6,7 +6,8 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-App-Version');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-App-Version, Mcp-Protocol-Version, Mcp-Session-Id');
+header('Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') { http_response_code(204); exit; }
 
 // Access requests and admin mails go here (see account.php).
@@ -18,7 +19,12 @@ require_once __DIR__ . '/db_migrate.php';
 run_migrations($pdo);
 require_once __DIR__ . '/feature_lib.php';
 
+// Inside mcp.php the shared helpers must not end the request: there fail() throws an
+// ApiError (set $GLOBALS['cellar_throw'] = true) and the tool call reports it as a tool error.
+class ApiError extends Exception {}
+
 function fail($code, $msg) {
+    if (!empty($GLOBALS['cellar_throw'])) throw new ApiError($msg, $code);
     http_response_code($code);
     echo json_encode(['error' => $msg]);
     exit;

@@ -111,6 +111,11 @@ export const api = {
   shareSettings: (b) => call('PUT', 'friends.php', { body: b }),
   shared: (q = {}) => call('GET', 'shared.php', { query: q }),
 
+  // AI assistants (flag 'mcp'): access tokens for the MCP server.
+  tokens: () => call('GET', 'tokens.php'),
+  createToken: (name) => call('POST', 'tokens.php', { body: { name } }),
+  revokeToken: (id) => call('DELETE', 'tokens.php', { query: { id } }),
+
   // Feature flags admin (admins only).
   features: () => call('GET', 'features.php'),
   setRollout: (key, b) => call('PUT', 'features.php', { query: { key }, body: b }),

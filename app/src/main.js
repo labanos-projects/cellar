@@ -14,6 +14,7 @@ import { featuresView } from './views/features.js';
 import { insightsView } from './views/insights.js';
 import { mapView } from './views/map.js';
 import { friendsView, friendAcceptView } from './views/friends.js';
+import { assistantsView } from './views/assistants.js';
 import './friends.css';
 import { refreshFeatures } from './features.js';
 import './access.css';
@@ -32,6 +33,7 @@ const routes = [
   [/^\/features$/, featuresView, 'more'],
   [/^\/friends$/, friendsView, 'more'],
   [/^\/friend$/, friendAcceptView, 'more'],   // #/friend?t=… (invite link; the view reads t itself)
+  [/^\/assistants$/, assistantsView, 'more'],
   [/^\/insights$/, insightsView, 'cellar'],
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];

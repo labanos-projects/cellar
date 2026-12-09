@@ -99,3 +99,9 @@
 - [ ] Cellar value over time (market price × bottles in cellar)
 - [ ] Whisky: uses `kind='spirit'`, `style='whisky'` — check what extra fields are needed (cask, ABV per batch)
 - [x] Bottle-level places removed from the app for now (cellar = one place); data model kept for later
+
+## AI assistants (MCP, flag `mcp`)
+- [x] `mcp.php` MCP server with 12 tools (search, details, overview, history, catalogue, watchlist; add / take out / delete, note, rating, watch)
+- [x] Access tokens (More → AI assistants): create, show once with setup snippets, revoke, last used
+- [ ] OAuth 2.1 sign-in so Claude.ai / Claude mobile custom connectors and ChatGPT can connect (see CLAUDE.md)
+- [ ] Maybe: expert-score tool, edit drinking window, label image to the assistant, price check tool (spends Gemini)
