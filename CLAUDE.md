@@ -107,7 +107,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (`whisky`, `region_maps`, `friends` and `value` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky`, `region_maps`, `friends`, `value` and `mcp` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -125,7 +125,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -274,6 +274,29 @@ changes as guarded `ALTER`s in try/catch, like di).
   combined rows of the picked cellars (`who` = "You and Anders", shown as "Together: …"). Insights rows open the
   Friends list filtered (kind / missing / search), with an insights icon next to the count there too.
 - Both sides need the flag on: an endpoint answers 404 otherwise, and the invite page says so.
+
+## AI assistants / MCP (flag `mcp`)
+- `php/mcp.php` is an **MCP server** (Streamable HTTP, *stateless*: every POST gets a plain JSON answer, no SSE stream,
+  no `Mcp-Session-Id`; GET/DELETE → 405) so a user's own assistant can use their cellar. JSON-RPC: `initialize`
+  (protocol 2025-11-25 … 2024-11-05, echoes the client's if supported), `ping`, `tools/list`, `tools/call`; notifications → 202;
+  batches answered as arrays. Tools live in `php/mcp_lib.php` (`mcp_tools()` = definitions, `mcp_call()` = dispatch):
+  read — `search_cellar` (words must all match; `drink` = hold|ready|peak|soon|past|unknown|drinkable), `get_wine`,
+  `cellar_overview`, `drinking_history`, `search_catalogue`, `list_watchlist`; write — `add_bottles` (vintage_id | wine_id+vintage |
+  producer+wine_name, reuses an existing producer+name, fills window/ABV gaps only, window_source 'AI assistant'),
+  `remove_bottles`, `delete_bottles`, `set_note` (appends by default), `set_rating`, `watch_wine`. Whisky fields/kind only
+  with the `whisky` flag, value only with `value`. Answers are compact JSON text (nulls dropped) to save the assistant's context.
+- `fail()` in lib.php **throws `ApiError`** when `$GLOBALS['cellar_throw']` is set (only mcp.php sets it), so the shared
+  helpers (`ensure_vintage`, `resolve_producer` …) become tool errors (`isError: true`) instead of ending the request.
+- **Auth = access tokens**, not app sessions: `cellar_api_tokens` (SHA-256, `cellar_` prefix, name, last 4 chars, last used,
+  `revoked_at`; ≤10 live per user; created by `mcp_migrate()`). They open **only** mcp.php; app sessions are refused there.
+  Made/revoked in the app under **More → AI assistants** (`views/assistants.js`, `tokens.php`, needs an app session), which
+  shows the token once with paste-ready setup for Claude Code, mcp.json tools and Claude Desktop (via `mcp-remote`).
+  Disabled members and revoked tokens get 401 at once; flag off → 403.
+- **Next (not built): OAuth 2.1** so the Claude apps (web/mobile custom connectors) and ChatGPT can sign in: protected-resource
+  metadata + `WWW-Authenticate: … resource_metadata=`, authorization-server metadata (needs a file under
+  `labanos.dk/.well-known/`, outside the `cellar/` deploy dir), dynamic client registration, PKCE authorize page that logs in
+  against `cellar_members`, token endpoint issuing `cellar_api_tokens`.
+- Local test: the official Python SDK (`pip install mcp`; `streamable_http_client` + an httpx2 client with the bearer header).
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
