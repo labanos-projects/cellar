@@ -9,16 +9,18 @@
 // In PHP:  if (feature_on($pdo, $user, 'whisky')) { … }   or   require_feature($pdo, $user, 'whisky');
 // In the app: has('whisky') from src/features.js (the list comes from auth.php).
 // Switch flags in the app under More → Features (admins), or with features.php.
-// Retiring a flag: make the code unconditional, then delete it from FEATURES
-// (leftover rows for unknown keys are ignored).
+// Retiring a flag: move its key from FEATURES to RETIRED_FEATURES — it is then on for everyone, gone from the
+// admin screen, and the code's checks for it can be removed whenever that code is touched (leftover rows for
+// retired or unknown keys are ignored).
 
 const FEATURES = [
     'whisky' => 'Whisky: spirit-specific fields (distillery, age, cask, ABV …) and whisky in the cellar',
-    'region_maps' => 'Region maps: tap a country to see its wine regions and sub-regions, with bottle counts',
-    'friends' => 'Friends: connect with friends and see each other’s cellars (read-only), e.g. to pick wine for an evening',
-    'value' => 'Cellar value: estimated total value of the cellar (shop prices, else estimates), and a value line on each wine',
     'mcp' => 'AI assistants: connect Claude, ChatGPT or another assistant to your cellar (MCP), with access tokens under More',
 ];
+
+// Retired 2026-12-09: on for everyone. Some code still asks for them (has('friends'), require_feature(…, 'value') …);
+// those checks are now always true and can go when the code around them is next changed.
+const RETIRED_FEATURES = ['region_maps', 'friends', 'value'];
 
 // The app sends its version (package.json) as X-App-Version. NULL when missing or odd.
 function app_version() {
@@ -53,6 +55,7 @@ function feature_state($pdo, $fresh = false) {
 //   2. a per-user override decides if there is one
 //   3. otherwise the rollout: off / admins / everyone
 function feature_on($pdo, $user, $key) {
+    if (in_array($key, RETIRED_FEATURES, true)) return true;
     $all = feature_state($pdo);
     if (!isset($all[$key])) { error_log("feature_on: unknown flag '$key'"); return false; }
     $f = $all[$key];
@@ -69,7 +72,7 @@ function feature_on($pdo, $user, $key) {
 
 // Keys of every flag that is on for this user — what auth.php hands the app.
 function features_for($pdo, $user) {
-    return array_values(array_filter(array_keys(FEATURES), fn($k) => feature_on($pdo, $user, $k)));
+    return array_merge(array_values(array_filter(array_keys(FEATURES), fn($k) => feature_on($pdo, $user, $k))), RETIRED_FEATURES);
 }
 
 // For endpoints (or parts of them) that only exist behind a flag.
