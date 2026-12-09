@@ -1,0 +1,6 @@
+# Uploaded to labanos.dk/.well-known/oauth-protected-resource/.htaccess by the cellar repo's deploy-php.yml — edit it there.
+# Protected-resource metadata for https://labanos.dk/cellar/mcp.php (RFC 9728 path insertion). mcp.php's 401 also links to it.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^cellar/mcp\.php$ /cellar/oauth_meta.php?doc=resource [L]
+</IfModule>
