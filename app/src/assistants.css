@@ -7,3 +7,7 @@
 .ai-fresh h3 { font: 600 .98rem var(--serif); margin: 18px 0 0; }
 .ai-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: #F6E9E4; color: #6E2418; font-size: .88rem; }
 .ai-later { margin-top: 8px; }
+.ai-how { margin-top: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
+.ai-how summary { font-weight: 600; cursor: pointer; }
+.ai-how ol { margin: 8px 0 2px; padding-left: 20px; font-size: .9rem; color: var(--slate); }
+.ai-how li { margin: 3px 0; }
