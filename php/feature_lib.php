@@ -17,6 +17,7 @@ const FEATURES = [
     'region_maps' => 'Region maps: tap a country to see its wine regions and sub-regions, with bottle counts',
     'friends' => 'Friends: connect with friends and see each other’s cellars (read-only), e.g. to pick wine for an evening',
     'value' => 'Cellar value: estimated total value of the cellar (shop prices, else estimates), and a value line on each wine',
+    'mcp' => 'AI assistants: connect Claude, ChatGPT or another assistant to your cellar (MCP), with access tokens under More',
 ];
 
 // The app sends its version (package.json) as X-App-Version. NULL when missing or odd.
