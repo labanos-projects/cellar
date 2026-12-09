@@ -67,11 +67,14 @@ jobs:
           } > batch.txt
           # assets first, index.html last, so the new shell never points at missing files
           { grep -v 'index.html' batch.txt; grep 'index.html' batch.txt; } > ordered.txt
-          sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
+          # The runner's network to one.com sometimes drops ("Network is unreachable", 2026-12-09):
+          # try each step up to 3 times. Re-running the batch is safe (put overwrites, -mkdir ignores errors).
+          retry() { for n in 1 2 3; do "$@" && return 0; echo "::warning::attempt $n failed"; [ $n -lt 3 ] && sleep 20; done; return 1; }
+          retry sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no -o ConnectTimeout=30 \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
             -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
             "mkdir -p '$APP_DIR'"
-          sshpass -p "${{ secrets.SFTP_PASS }}" sftp -o BatchMode=no -b ordered.txt \
+          retry sshpass -p "${{ secrets.SFTP_PASS }}" sftp -o BatchMode=no -o ConnectTimeout=30 -b ordered.txt \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
             -P ${{ secrets.SFTP_PORT }} \
             "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
