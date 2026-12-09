@@ -106,7 +106,7 @@ export async function assistantsView(root) {
         'On gemini.google.com: Settings → Connected Apps (under Personal Intelligence if you don’t see it).',
         'Custom apps → Add a custom app → paste the server address.',
         'Next, then sign in to Cellar when asked. It then works in the Gemini mobile app too.',
-      ], 'For now Google only offers custom apps in the US, in English, to personal Google accounts (18+), with Gemini history on.')),
+      ], 'Works from Denmark on a personal Google account (tested). Google officially lists custom apps as US-only, English, 18+ and needing Gemini history on, so the option may not show for everyone.')),
     h('section', { class: 'block' },
       h('h2', {}, apps.length ? `Connected apps (${apps.length})` : 'Connected apps'),
       apps.length

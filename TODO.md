@@ -65,7 +65,9 @@
 - [ ] Admin list of members/requests in the app (today: approve from the mail; disable via SQL)
 - [ ] investtracker: `portfolios.php` GET lists every user's portfolios without auth/user filter (out of scope here)
 
-## Feature flags
+## Feature flags (live: `whisky`, `mcp`)
+- [x] Retired `region_maps`, `friends`, `value` (2026-12-09): on for everyone via `RETIRED_FEATURES`
+- [ ] Drop the leftover checks for those three (`has('friends')`, `require_feature(…, 'value')`, `feature_on(…, 'value')` in mcp_lib …) when that code is touched
 - [x] Flags per user / admins / everyone + min app version; More → Features admin screen; `X-App-Version` header
 - [x] Whisky model + screens behind `whisky`: distillery / expression / release (distilled, bottled, age, ABV, cask, cask no., edition, bottler)
 - [ ] Whisky: label scan + voice + look-up should fill the release fields (today they create the expression only)
@@ -73,12 +75,11 @@
 - [ ] Whisky: shop price lookup prompt is wine-worded — check results for whisky
 - [ ] Turn `whisky` on for everyone, then remove the flag
 
-## Region maps (behind `region_maps` flag)
+## Region maps
 - [x] Generated SVG maps (tools/maps): France, Italy, Spain → regions; sub-region maps for Champagne, Loire, Burgundy, Rhône,
       Languedoc-Roussillon, Bordeaux, Piedmont, Veneto, Tuscany, Sicily, Castilla y León, Rioja, Catalonia (commune level)
 - [x] `#/map` (from Insights and More): areas shaded by bottles + count badges, tap → sub-map or that area's bottles
 - [x] Alias layer in `app/src/regions.js` (Bourgogne = Burgundy, Barolo → Langhe, Pauillac → Médoc …)
-- [ ] Switch the flag on for Peter (More → Features) and check on the phone
 - [x] Whisky maps (`whisky.py`): Scotland (Highland, Lowland, Speyside, Islay, Campbeltown, Islands) + Islands map; Wine / Whisky toggle on `#/map`
 - [x] More wine countries (`world.py`): Portugal, Germany, Austria, Hungary, Greece, Switzerland, USA, Canada, Argentina, Chile,
       Australia, New Zealand, South Africa; sub-maps for California, Oregon, Washington, New York, Mendoza, Western Cape,
@@ -104,8 +105,8 @@
 - [x] `mcp.php` MCP server with 12 tools (search, details, overview, history, catalogue, watchlist; add / take out / delete, note, rating, watch)
 - [x] Access tokens (More → AI assistants): create, show once with setup snippets, revoke, last used
 - [x] OAuth 2.1 sign-in (CIMD + DCR, PKCE, iss, rotating refresh tokens) so ChatGPT and the Claude apps can connect; Connected apps list
-- [ ] Try it live from ChatGPT (developer mode) and Claude.ai; check `cellar_oauth_log` if a client can't connect
+- [x] Tried live from Claude web and Gemini (2026-12-09) — both connect and use the tools
+- [ ] Try ChatGPT (needs a paid plan); check `cellar_oauth_log` if a client can't connect
 - [x] Token revocation endpoint (RFC 7009); refresh tokens kept for confidential clients (Gemini)
 - [ ] Maybe: validate ChatGPT's mTLS client certificate
-- [ ] Gemini custom apps: try once Google offers them outside the US
 - [ ] Maybe: expert-score tool, edit drinking window, label image to the assistant, price check tool (spends Gemini)
