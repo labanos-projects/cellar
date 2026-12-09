@@ -17,7 +17,8 @@ env:
   # "Render" steps fill them from org-level secrets (ONE_COM_DB_*, GEMINI_API_KEY, SMTP_*) just before upload.
   DEPLOY_FILES: >-
     db_connect.php ai_config.php mail_config.php mail_lib.php account.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
-    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php feature_lib.php features.php friend_lib.php friends.php shared.php value_lib.php value.php mcp_lib.php mcp.php tokens.php .htaccess
+    vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php feature_lib.php features.php friend_lib.php friends.php shared.php value_lib.php value.php mcp_lib.php mcp.php tokens.php
+    oauth_lib.php oauth_meta.php oauth_register.php oauth_authorize.php oauth_token.php .htaccess
 
 jobs:
   deploy:
@@ -126,7 +127,7 @@ jobs:
             -P ${{ secrets.SFTP_PORT }} \
             "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
 
-      - name: Smoke test (roll back db_connect.php on failure)
+      - name: Smoke test (roll back db_connect.php and .htaccess on failure)
         run: |
           # Unauthenticated GET must give 401 = PHP runs, DB connects, migrations ran.
           for i in 1 2 3; do
@@ -142,6 +143,40 @@ jobs:
           sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
             -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
-            "[ -e ~/cellar-backups/$STAMP/db_connect.php ] && cp -p ~/cellar-backups/$STAMP/db_connect.php '$LIVE_DIR/db_connect.php' && echo restored || echo 'no backup to restore'"
-          echo "::warning title=Rolled back::db_connect.php restored from ~/cellar-backups/$STAMP (other files stay deployed)"
+            "for f in db_connect.php .htaccess; do [ -e ~/cellar-backups/$STAMP/\$f ] && cp -p ~/cellar-backups/$STAMP/\$f '$LIVE_DIR/'\$f && echo restored \$f || echo no backup of \$f; done"
+          echo "::warning title=Rolled back::db_connect.php and .htaccess restored from ~/cellar-backups/$STAMP (other files stay deployed)"
           exit 1
+
+      # OAuth discovery for MCP clients (ChatGPT, Claude) has to live at the site root, outside cellar/:
+      # labanos.dk/.well-known/oauth-authorization-server/cellar etc. Each is a tiny rewrite in its own
+      # sub-folder of .well-known (php/wellknown/), so nothing else under .well-known is touched.
+      - name: OAuth discovery at the site root
+        run: |
+          ROOT=$(dirname "$LIVE_DIR")
+          {
+            echo "-mkdir $ROOT/.well-known"
+            for d in oauth-authorization-server openid-configuration oauth-protected-resource; do
+              echo "-mkdir $ROOT/.well-known/$d"
+              echo "-put php/wellknown/$d.htaccess $ROOT/.well-known/$d/.htaccess"
+            done
+          } > wk.txt
+          sshpass -p "${{ secrets.SFTP_PASS }}" sftp -o BatchMode=no -b wk.txt \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -P ${{ secrets.SFTP_PORT }} \
+            "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}"
+
+      - name: Check OAuth discovery (report only)
+        run: |
+          for u in https://labanos.dk/.well-known/oauth-authorization-server/cellar \
+                   https://labanos.dk/.well-known/openid-configuration/cellar \
+                   https://labanos.dk/.well-known/oauth-protected-resource/cellar/mcp.php \
+                   https://labanos.dk/cellar/.well-known/oauth-authorization-server \
+                   "https://labanos.dk/cellar/oauth_meta.php?doc=as"; do
+            CODE=$(curl -s -o body.txt -w '%{http_code}' "$u" || echo 000)
+            if [ "$CODE" = "200" ] && grep -q '"issuer"\|"resource"' body.txt; then
+              echo "::notice title=OAuth discovery OK::$u"
+            else
+              echo "::warning title=OAuth discovery missing::$u → HTTP $CODE $(head -c 120 body.txt)"
+            fi
+          done
+          curl -s -D - -o /dev/null -X POST https://labanos.dk/cellar/mcp.php | grep -i '^www-authenticate' || echo "::warning::no WWW-Authenticate from mcp.php"
