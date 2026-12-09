@@ -4,7 +4,8 @@
 //   POST grant_type=refresh_token       refresh_token, client_id [, client_secret] [, resource]
 //   → {access_token, token_type: Bearer, expires_in, refresh_token, scope}
 // Form-encoded (application/x-www-form-urlencoded) as RFC 6749 says; a JSON body is accepted too.
-// Codes are single use and live 10 minutes; refresh tokens rotate on every use.
+// Codes are single use and live 10 minutes. Refresh tokens rotate on every use for public clients; confidential clients
+// (with a secret) keep theirs (see oauth_issue()).
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/mcp_lib.php';
 mcp_migrate($pdo);
@@ -71,7 +72,7 @@ if ($type === 'refresh_token') {
     $g = $s->fetch();
     if (!$g || $g['client_id'] !== $client['client_id']) tok_error(400, 'invalid_grant', 'The refresh token is unknown, expired or revoked', $pdo, $client_id);
     $pdo->beginTransaction();
-    $tokens = oauth_issue($pdo, (int)$g['id']);
+    $tokens = oauth_issue($pdo, (int)$g['id'], $client['auth_method'] === 'none' ? null : $p['refresh_token']);
     $pdo->commit();
     oauth_log($pdo, 'token_refreshed', $client['client_id'], (int)$g['user_id'], "grant {$g['id']}");
     out($tokens);
