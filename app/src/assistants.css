@@ -1,0 +1,9 @@
+/* AI assistants page (views/assistants.js) */
+.ai-snippet { margin-top: 10px; }
+.ai-snippet-head { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; font-weight: 600; color: var(--slate); }
+.ai-snippet pre { margin: 4px 0 6px; padding: 10px 12px; background: #fff; border: 1px solid var(--rule); border-radius: 10px;
+  font: .78rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.ai-fresh { margin-top: 12px; }
+.ai-fresh h3 { font: 600 .98rem var(--serif); margin: 18px 0 0; }
+.ai-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: #F6E9E4; color: #6E2418; font-size: .88rem; }
+.ai-later { margin-top: 8px; }
