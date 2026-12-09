@@ -79,8 +79,10 @@ export async function assistantsView(root) {
     h('p', { class: 'hint' }, 'It loses access to your cellar at once. You can connect it again any time — you’ll be asked to sign in.'),
     { confirm: 'Disconnect', danger: true, onConfirm: async () => { await api.disconnectApp(a.id); toast(`${a.name} disconnected.`); reload(); } });
 
-  // Where to paste the address in the apps that sign in themselves.
-  const how = (name, steps) => h('details', { class: 'ai-how' }, h('summary', {}, name), h('ol', {}, steps.map((s) => h('li', {}, s))));
+  // Where to paste the address in the apps that sign in themselves. `note` = who can use it (plans, countries).
+  const how = (name, steps, note) => h('details', { class: 'ai-how' }, h('summary', {}, name),
+    note ? h('p', { class: 'hint ai-how-note' }, note) : null,
+    h('ol', {}, steps.map((s) => h('li', {}, s))));
 
   mount(root, backToMore('AI assistants', 'Use your cellar from Claude, ChatGPT …'),
     h('section', { class: 'block' },
@@ -90,17 +92,21 @@ export async function assistantsView(root) {
       h('p', { class: 'hint' }, 'Add Cellar as a connector with this address. The app sends you here to log in and allow it — no token to copy.'),
       snippet('Server address', url),
       how('ChatGPT (web)', [
-        'Settings → Security and login → turn on Developer mode.',
-        'Open chatgpt.com/plugins → + → Add custom MCP server.',
+        'Open chatgpt.com/plugins → Add → Create MCP App (may be called “Create custom MCP server”).',
         'Name it Cellar, paste the server address, choose OAuth.',
         'Create, then install it and sign in to Cellar when asked.',
         'In a chat, type @ and pick Cellar.',
-      ]),
+      ], 'Needs a paid ChatGPT plan (Plus, Pro, Business, Enterprise or Edu). Not on the free plan.'),
       how('Claude (web, desktop or mobile)', [
         'Settings → Connectors → Add custom connector.',
         'Name it Cellar and paste the server address.',
         'Connect, then sign in to Cellar when asked.',
-      ])),
+      ]),
+      how('Gemini (web)', [
+        'On gemini.google.com: Settings → Connected Apps (under Personal Intelligence if you don’t see it).',
+        'Custom apps → Add a custom app → paste the server address.',
+        'Next, then sign in to Cellar when asked. It then works in the Gemini mobile app too.',
+      ], 'For now Google only offers custom apps in the US, in English, to personal Google accounts (18+), with Gemini history on.')),
     h('section', { class: 'block' },
       h('h2', {}, apps.length ? `Connected apps (${apps.length})` : 'Connected apps'),
       apps.length

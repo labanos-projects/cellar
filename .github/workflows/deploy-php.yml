@@ -18,7 +18,7 @@ env:
   DEPLOY_FILES: >-
     db_connect.php ai_config.php mail_config.php mail_lib.php account.php lib.php catalog_lib.php gemini_lib.php label_lib.php price_lib.php db_migrate.php auth.php wines.php
     vintages.php bottles.php locations.php scan.php prices.php voice.php label_image.php photo.php watchlist.php feature_lib.php features.php friend_lib.php friends.php shared.php value_lib.php value.php mcp_lib.php mcp.php tokens.php
-    oauth_lib.php oauth_meta.php oauth_register.php oauth_authorize.php oauth_token.php .htaccess
+    oauth_lib.php oauth_meta.php oauth_register.php oauth_authorize.php oauth_token.php oauth_revoke.php .htaccess
 
 jobs:
   deploy:

@@ -11,3 +11,4 @@
 .ai-how summary { font-weight: 600; cursor: pointer; }
 .ai-how ol { margin: 8px 0 2px; padding-left: 20px; font-size: .9rem; color: var(--slate); }
 .ai-how li { margin: 3px 0; }
+.ai-how-note { margin: 6px 0 0; }

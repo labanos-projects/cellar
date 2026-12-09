@@ -125,7 +125,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php` · `oauth_revoke.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -309,8 +309,13 @@ changes as guarded `ALTER`s in try/catch, like di).
     `state` + `iss` (RFC 9207 → ChatGPT uses its stable redirect URI). Codes: `cellar_oauth_codes`, 10 min, single use.
   - Token endpoint: `authorization_code` / `refresh_token`; a consent is a **grant** (`cellar_oauth_grants`); access tokens are
     `cellar_api_tokens` rows with `grant_id` + `expires_at` (24 h) so mcp.php checks them like hand-made ones (and drops them
-    when the grant is revoked); refresh tokens (`cellarrt_…`) rotate, 180 days sliding. Re-connecting the same app (same client,
-    or same name + redirect URI) replaces the old grant.
+    when the grant is revoked); refresh tokens (`cellarrt_…`), 180 days sliding: **rotated for public clients**, kept as-is for
+    confidential ones (Gemini's "persistent linking" drops the connection if it changes). Re-connecting the same app (same
+    client, or same name + redirect URI) replaces the old grant. `oauth_revoke.php` (RFC 7009, in the metadata) ends the
+    whole connection for any of its tokens — Gemini calls it on unlink.
+  - Clients seen: ChatGPT (CIMD by default, DCR optional; paid plans), Claude apps (DCR), Gemini app custom apps (DCR with a
+    secret, redirect `oauth-redirect.googleusercontent.com/r/…`, asks for `openid profile email` — ignored, we grant `cellar`;
+    finds the AS metadata at `/cellar/.well-known/oauth-authorization-server`; US-only as of 2026-12).
   - App: More → AI assistants lists **Connected apps** (Disconnect = `DELETE tokens.php?app=N`) and how to add Cellar in ChatGPT
     and Claude. `cellar_oauth_log` (30 days) records register/authorize/token events and failures — read it when a client
     can't connect (no secrets stored).

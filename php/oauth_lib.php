@@ -8,7 +8,8 @@
 //   Clients      oauth_register.php           dynamic client registration (RFC 7591)
 //                or a Client ID Metadata Document: client_id is an https URL we fetch (ChatGPT's choice)
 //   Sign-in      oauth_authorize.php          login + consent page → code (PKCE S256 only), iss in every answer (RFC 9207)
-//   Tokens       oauth_token.php              authorization_code / refresh_token (refresh tokens rotate)
+//   Tokens       oauth_token.php              authorization_code / refresh_token (rotating for public clients)
+//   Revoke       oauth_revoke.php             RFC 7009 — what an app calls when you disconnect it on its side
 //
 // A consent is a grant (cellar_oauth_grants). Its access tokens are rows in cellar_api_tokens (grant_id + expires_at),
 // so mcp.php checks them exactly like hand-made tokens. Disconnecting an app in the app (More → AI assistants)
@@ -97,6 +98,8 @@ function oauth_metadata() {
         'authorization_endpoint' => "$b/oauth_authorize.php",
         'token_endpoint' => "$b/oauth_token.php",
         'registration_endpoint' => "$b/oauth_register.php",
+        'revocation_endpoint' => "$b/oauth_revoke.php",
+        'revocation_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
         'response_types_supported' => ['code'],
         'response_modes_supported' => ['query'],
         'grant_types_supported' => ['authorization_code', 'refresh_token'],
@@ -194,13 +197,17 @@ function oauth_client_authenticated($client, $secret) {
 
 // ── Tokens ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// A fresh access token (+ rotated refresh token) for a grant. Old access tokens of the grant that have expired are swept.
-function oauth_issue($pdo, $grant_id) {
+// A fresh access token for a grant, plus its refresh token. Public clients get a new refresh token every time (rotation:
+// a stolen one stops working once either party uses it). Confidential clients ($keep_refresh = the one they just sent)
+// keep theirs and only its lifetime is extended — they prove themselves with their secret anyway, and Gemini expects
+// exactly this ("persistent linking"; it drops the connection if the refresh token changes).
+// Old access tokens of the grant that have expired are swept.
+function oauth_issue($pdo, $grant_id, $keep_refresh = null) {
     $s = $pdo->prepare("SELECT * FROM cellar_oauth_grants WHERE id = ?");
     $s->execute([$grant_id]);
     $g = $s->fetch();
     $access = MCP_TOKEN_PREFIX . bin2hex(random_bytes(24));
-    $refresh = 'cellarrt_' . bin2hex(random_bytes(32));
+    $refresh = $keep_refresh ?: 'cellarrt_' . bin2hex(random_bytes(32));
     $pdo->prepare("DELETE FROM cellar_api_tokens WHERE grant_id = ? AND expires_at < NOW()")->execute([$grant_id]);
     $pdo->prepare("INSERT INTO cellar_api_tokens (user_id, name, token_hash, token_hint, grant_id, expires_at)
                    VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL " . OAUTH_ACCESS_HOURS . " HOUR)")

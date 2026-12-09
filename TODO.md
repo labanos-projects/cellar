@@ -105,5 +105,7 @@
 - [x] Access tokens (More → AI assistants): create, show once with setup snippets, revoke, last used
 - [x] OAuth 2.1 sign-in (CIMD + DCR, PKCE, iss, rotating refresh tokens) so ChatGPT and the Claude apps can connect; Connected apps list
 - [ ] Try it live from ChatGPT (developer mode) and Claude.ai; check `cellar_oauth_log` if a client can't connect
-- [ ] Maybe: validate ChatGPT's mTLS client certificate; token revocation endpoint (RFC 7009)
+- [x] Token revocation endpoint (RFC 7009); refresh tokens kept for confidential clients (Gemini)
+- [ ] Maybe: validate ChatGPT's mTLS client certificate
+- [ ] Gemini custom apps: try once Google offers them outside the US
 - [ ] Maybe: expert-score tool, edit drinking window, label image to the assistant, price check tool (spends Gemini)
