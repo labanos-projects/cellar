@@ -7,8 +7,8 @@
 //                  Batches (arrays, protocol 2025-03-26) are answered as arrays.
 //   GET / DELETE   405 — there is no server-to-client stream and no session to end.
 //
-// Auth: Authorization: Bearer cellar_… — an access token made in the app (More → AI assistants, tokens.php),
-// never an app session token. The tools themselves are in mcp_lib.php.
+// Auth: Authorization: Bearer cellar_… — an access token made in the app (More → AI assistants, tokens.php) or
+// issued by OAuth sign-in (oauth_*.php), never an app session token. The tools themselves are in mcp_lib.php.
 //
 //   claude mcp add --transport http cellar https://labanos.dk/cellar/mcp.php --header "Authorization: Bearer cellar_…"
 require_once __DIR__ . '/lib.php';
@@ -42,10 +42,14 @@ if ($m !== 'POST') {
     http_out(405, rpc_error(null, -32000, 'Method not allowed — this MCP server answers POST only (no event stream).'));
 }
 
+// 401 points OAuth clients (ChatGPT, Claude apps) at the protected-resource metadata, which leads to sign-in
+// (oauth_lib.php). Clients with a hand-made token just get told it's missing or wrong.
 $user = mcp_user($pdo);
 if (!$user) {
-    header('WWW-Authenticate: Bearer realm="cellar", error="invalid_token", error_description="Make an access token in the Cellar app: More, AI assistants"');
-    http_out(401, rpc_error(null, -32001, 'Missing or invalid access token. Make one in the Cellar app under More → AI assistants.'));
+    $sent = bearer_token() !== null;
+    header('WWW-Authenticate: Bearer realm="cellar", resource_metadata="' . oauth_resource_metadata_url() . '", scope="' . OAUTH_SCOPE . '"'
+        . ($sent ? ', error="invalid_token", error_description="The access token is missing, expired or revoked"' : ''));
+    http_out(401, rpc_error(null, -32001, 'Sign in to Cellar, or use an access token from the app (More → AI assistants).'));
 }
 if (!feature_on($pdo, $user, 'mcp')) {
     http_out(403, rpc_error(null, -32001, 'AI assistant access isn’t switched on for this account.'));
