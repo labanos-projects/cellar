@@ -107,7 +107,7 @@ Auth:
 
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
-  half-built work (`whisky`, `region_maps`, `friends`, `value` and `mcp` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01). `php/feature_lib.php` has the list (`FEATURES`, key → description);
+  half-built work (`whisky` and `mcp` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01; `region_maps`, `friends`, `value` on 2026-12-09 — those three are in `RETIRED_FEATURES`, always on, and their leftover checks in the code can be dropped when that code is touched). `php/feature_lib.php` has the list (`FEATURES`, key → description);
   **add a key there before using it**. State lives in `cellar_features` (`rollout` off|admins|everyone + optional
   `min_app_version`; no row = off) and `cellar_feature_users` (per-user on/off that wins over the rollout).
 - Rules: app older than `min_app_version` (or no version sent) → off, even with an override; else the user
@@ -118,8 +118,8 @@ Auth:
 - The app sends `X-App-Version` = `app/package.json` version (Vite define `__APP_VERSION__`). **Bump it** when a
   release needs a flag gated by version (matters once App Store builds exist; the web app is always current).
 - Switch flags in the app: **More → Features** (admins only) or `features.php`. Gate the UI *and* any new
-  write paths; additive DB columns can ship ungated. Retire a flag by making the code unconditional and
-  deleting the key from `FEATURES`.
+  write paths; additive DB columns can ship ungated. Retire a flag by moving its key from `FEATURES` to `RETIRED_FEATURES` (on for everyone,
+  off the admin screen), then make the code unconditional as you go.
 
 Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; later
 changes as guarded `ALTER`s in try/catch, like di).
@@ -192,7 +192,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 - Vintage page "Price" block: you paid vs. typical shop price, shop list collapsed by default, earlier checks.
 - Lookup code is shared in `php/price_lib.php` (`find_offers()`, `store_offers()`, `price_report()`, FX).
 
-## Cellar value (flag `value`)
+## Cellar value
 - `cellar_valuations` = one **estimate** per vintage + size, in DKK per bottle: `value`, `low`, `high`, `method`
   (retail | retail_other_vintage | auction | comparable), `confidence` (high|medium|low), one-line `basis`, `sources`
   (URLs joined by ` | `), `valued_on`. Shared catalogue data like `cellar_market_prices`, but kept apart so real shop offers
@@ -237,7 +237,7 @@ changes as guarded `ALTER`s in try/catch, like di).
   (any-vintage entries; first check sets the baseline). Removing is manual (Stop watching).
 - Next: weekly scheduled check + email/push.
 
-## Region maps (flag `region_maps`)
+## Region maps
 - `#/map` → countries, `#/map/fr` → France's wine regions, `#/map/fr/burgundy` → its sub-regions (`views/map.js`).
   Opened from a "Map" button on Insights and from More. Wine only for now (whisky regions = later toggle).
 - Each area is shaded by bottles (5-step garnet scale, relative to the largest area on that map) with a count badge;
@@ -254,7 +254,7 @@ changes as guarded `ALTER`s in try/catch, like di).
 - SVGs are our own static files: parsed with DOMParser and adopted (no innerHTML). Labels/badges are drawn by the app
   (12 px at any width, greedy collision skip).
 
-## Friends (flag `friends`)
+## Friends
 - **Mutual, read-only** sharing of cellars. `cellar_friends` = one row per pair (`user_a < user_b`); helpers in
   `php/friend_lib.php` (`friend_ids`, `are_friends`, `add_friendship`), which also creates the friends tables
   (`friends_migrate()`, not in db_migrate.php). Either side can remove it; access ends at once.
@@ -273,7 +273,6 @@ changes as guarded `ALTER`s in try/catch, like di).
 - **Insights and region maps follow the switch**: `cellarRows()` in `views/cellar.js` gives my cellar, or in Friends mode the
   combined rows of the picked cellars (`who` = "You and Anders", shown as "Together: …"). Insights rows open the
   Friends list filtered (kind / missing / search), with an insights icon next to the count there too.
-- Both sides need the flag on: an endpoint answers 404 otherwise, and the invite page says so.
 
 ## AI assistants / MCP (flag `mcp`)
 - `php/mcp.php` is an **MCP server** (Streamable HTTP, *stateless*: every POST gets a plain JSON answer, no SSE stream,
@@ -284,7 +283,7 @@ changes as guarded `ALTER`s in try/catch, like di).
   `cellar_overview`, `drinking_history`, `search_catalogue`, `list_watchlist`; write — `add_bottles` (vintage_id | wine_id+vintage |
   producer+wine_name, reuses an existing producer+name, fills window/ABV gaps only, window_source 'AI assistant'),
   `remove_bottles`, `delete_bottles`, `set_note` (appends by default), `set_rating`, `watch_wine`. Whisky fields/kind only
-  with the `whisky` flag, value only with `value`. Answers are compact JSON text (nulls dropped) to save the assistant's context.
+  with the `whisky` flag. Answers are compact JSON text (nulls dropped) to save the assistant's context.
 - `fail()` in lib.php **throws `ApiError`** when `$GLOBALS['cellar_throw']` is set (only mcp.php sets it), so the shared
   helpers (`ensure_vintage`, `resolve_producer` …) become tool errors (`isError: true`) instead of ending the request.
 - **Auth = access tokens**, not app sessions: `cellar_api_tokens` (SHA-256, `cellar_` prefix, name, last 4 chars, last used,
@@ -313,9 +312,10 @@ changes as guarded `ALTER`s in try/catch, like di).
     confidential ones (Gemini's "persistent linking" drops the connection if it changes). Re-connecting the same app (same
     client, or same name + redirect URI) replaces the old grant. `oauth_revoke.php` (RFC 7009, in the metadata) ends the
     whole connection for any of its tokens — Gemini calls it on unlink.
-  - Clients seen: ChatGPT (CIMD by default, DCR optional; paid plans), Claude apps (DCR), Gemini app custom apps (DCR with a
-    secret, redirect `oauth-redirect.googleusercontent.com/r/…`, asks for `openid profile email` — ignored, we grant `cellar`;
-    finds the AS metadata at `/cellar/.well-known/oauth-authorization-server`; US-only as of 2026-12).
+  - Clients: **Claude web and Gemini tested live 2026-12-09** (Gemini custom apps work from Denmark on a personal account,
+    although Google lists them as US-only). Gemini = DCR with a secret, redirect `oauth-redirect.googleusercontent.com/r/…`, asks
+    for `openid profile email` — ignored, we grant `cellar`; finds the AS metadata at `/cellar/.well-known/oauth-authorization-server`.
+    ChatGPT (CIMD by default, DCR optional) needs a paid plan — not tested yet.
   - App: More → AI assistants lists **Connected apps** (Disconnect = `DELETE tokens.php?app=N`) and how to add Cellar in ChatGPT
     and Claude. `cellar_oauth_log` (30 days) records register/authorize/token events and failures — read it when a client
     can't connect (no secrets stored).
