@@ -115,6 +115,7 @@ export const api = {
   tokens: () => call('GET', 'tokens.php'),
   createToken: (name) => call('POST', 'tokens.php', { body: { name } }),
   revokeToken: (id) => call('DELETE', 'tokens.php', { query: { id } }),
+  disconnectApp: (app) => call('DELETE', 'tokens.php', { query: { app } }),
 
   // Feature flags admin (admins only).
   features: () => call('GET', 'features.php'),

@@ -11,6 +11,7 @@
 // (catalogue rows — wines, vintages, expert scores — are shared, as in the app).
 require_once __DIR__ . '/catalog_lib.php';
 require_once __DIR__ . '/value_lib.php';
+require_once __DIR__ . '/oauth_lib.php';
 
 const MCP_TOKEN_PREFIX = 'cellar_';
 const MCP_MAX_TOKENS = 10;
@@ -29,12 +30,25 @@ function mcp_migrate($pdo) {
         KEY idx_api_token_user (user_id),
         CONSTRAINT fk_api_token_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // OAuth (oauth_lib.php): access tokens issued to a connected app belong to a grant and expire.
+    // Hand-made tokens have neither (grant_id NULL, expires_at NULL).
+    try {
+        $have = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                             AND TABLE_NAME = 'cellar_api_tokens'")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('grant_id', $have, true)) {
+            $pdo->exec("ALTER TABLE cellar_api_tokens ADD COLUMN grant_id INT NULL AFTER user_id,
+                        ADD COLUMN expires_at DATETIME NULL AFTER last_used_at, ADD KEY idx_api_token_grant (grant_id)");
+        }
+    } catch (Throwable $e) {
+        error_log('migration cellar_api_tokens.grant_id: ' . $e->getMessage());
+    }
+    oauth_migrate($pdo);
 }
 
-// ── Tokens ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Tokens ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 function mcp_create_token($pdo, $uid, $name) {
-    $n = $pdo->prepare("SELECT COUNT(*) FROM cellar_api_tokens WHERE user_id = ? AND revoked_at IS NULL");
+    $n = $pdo->prepare("SELECT COUNT(*) FROM cellar_api_tokens WHERE user_id = ? AND revoked_at IS NULL AND grant_id IS NULL");
     $n->execute([$uid]);
     if ((int)$n->fetchColumn() >= MCP_MAX_TOKENS) fail(400, 'You have ' . MCP_MAX_TOKENS . ' tokens already — revoke one first.');
     $token = MCP_TOKEN_PREFIX . bin2hex(random_bytes(24));
@@ -45,7 +59,7 @@ function mcp_create_token($pdo, $uid, $name) {
 
 function mcp_tokens($pdo, $uid) {
     $s = $pdo->prepare("SELECT id, name, token_hint, created_at, last_used_at FROM cellar_api_tokens
-                        WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC");
+                        WHERE user_id = ? AND revoked_at IS NULL AND grant_id IS NULL ORDER BY created_at DESC");
     $s->execute([$uid]);
     return array_map(fn($t) => ['id' => (int)$t['id']] + $t, $s->fetchAll());
 }
@@ -54,16 +68,21 @@ function mcp_tokens($pdo, $uid) {
 function mcp_user($pdo) {
     $token = bearer_token();
     if (!$token || strpos($token, MCP_TOKEN_PREFIX) !== 0) return null;
-    $s = $pdo->prepare("SELECT u.id, u.name, u.email, m.is_admin, t.id AS token_id, t.last_used_at
+    // Hand-made tokens, or access tokens of a connected app whose grant is still live and that haven't expired.
+    $s = $pdo->prepare("SELECT u.id, u.name, u.email, m.is_admin, t.id AS token_id, t.last_used_at, t.grant_id
                         FROM cellar_api_tokens t
                         JOIN users u ON u.id = t.user_id
                         JOIN cellar_members m ON m.user_id = u.id AND m.status = 'active'
-                        WHERE t.token_hash = ? AND t.revoked_at IS NULL");
+                        LEFT JOIN cellar_oauth_grants g ON g.id = t.grant_id
+                        WHERE t.token_hash = ? AND t.revoked_at IS NULL
+                          AND (t.expires_at IS NULL OR t.expires_at > NOW())
+                          AND (t.grant_id IS NULL OR (g.revoked_at IS NULL AND g.user_id = t.user_id))");
     $s->execute([hash('sha256', $token)]);
     $u = $s->fetch();
     if (!$u) return null;
     if (!$u['last_used_at'] || strtotime($u['last_used_at']) < time() - 300) {
         $pdo->prepare("UPDATE cellar_api_tokens SET last_used_at = NOW() WHERE id = ?")->execute([$u['token_id']]);
+        if ($u['grant_id']) $pdo->prepare("UPDATE cellar_oauth_grants SET last_used_at = NOW() WHERE id = ?")->execute([$u['grant_id']]);
     }
     return ['id' => (int)$u['id'], 'name' => $u['name'], 'email' => $u['email'], 'is_admin' => (bool)$u['is_admin']];
 }
@@ -136,7 +155,7 @@ function mcp_in_cellar($pdo, $uid, $vid) {
     return $out;
 }
 
-// ── Tools ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Tools ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MCP_STYLES = ['red', 'white', 'rose', 'orange', 'sparkling', 'dessert', 'fortified', 'whisky', 'other'];
 const MCP_DRINK = ['hold', 'ready', 'peak', 'soon', 'past', 'unknown', 'drinkable'];
@@ -296,8 +315,9 @@ function mcp_tools($pdo, $user) {
             'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
         ],
     ];
+    // securitySchemes: ChatGPT reads it per tool; every tool needs the signed-in user (OAuth scope 'cellar').
     $list = [];
-    foreach ($tools as $name => $t) $list[] = ['name' => $name] + $t;
+    foreach ($tools as $name => $t) $list[] = ['name' => $name] + $t + ['securitySchemes' => [['type' => 'oauth2', 'scopes' => [OAUTH_SCOPE]]]];
     return $list;
 }
 

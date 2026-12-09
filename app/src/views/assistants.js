@@ -1,5 +1,6 @@
-// AI assistants (flag 'mcp'): access tokens that let Claude, ChatGPT, Cursor … use your cellar through
-// the MCP server (php/mcp.php). A token is shown once, together with ready-to-paste setup for the usual tools.
+// AI assistants (flag 'mcp'): let Claude, ChatGPT, Cursor … use your cellar through the MCP server (php/mcp.php).
+// Apps that sign in themselves (ChatGPT, the Claude apps — OAuth, oauth_*.php) show up under "Connected apps";
+// tools that take a pasted token use an access token, shown once with ready-to-paste setup.
 import { h, mount, toast } from '../dom.js';
 import { api } from '../api.js';
 import { sheet } from '../sheet.js';
@@ -46,7 +47,7 @@ export async function assistantsView(root) {
     throw e;
   }
   const reload = () => assistantsView(root);
-  const { mcp_url: url, tokens } = data;
+  const { mcp_url: url, tokens, apps = [] } = data;
 
   const fresh = h('div', { class: 'ai-fresh', hidden: true });
   const name = h('input', { type: 'text', maxlength: 80, placeholder: 'e.g. Claude on my laptop', 'aria-label': 'Token name' });
@@ -74,22 +75,51 @@ export async function assistantsView(root) {
     h('p', { class: 'hint' }, 'The assistant using it loses access to your cellar at once. You can make a new token any time.'),
     { confirm: 'Revoke', danger: true, onConfirm: async () => { await api.revokeToken(t.id); toast('Token revoked.'); reload(); } });
 
+  const disconnect = (a) => sheet(`Disconnect ${a.name}?`,
+    h('p', { class: 'hint' }, 'It loses access to your cellar at once. You can connect it again any time — you’ll be asked to sign in.'),
+    { confirm: 'Disconnect', danger: true, onConfirm: async () => { await api.disconnectApp(a.id); toast(`${a.name} disconnected.`); reload(); } });
+
+  // Where to paste the address in the apps that sign in themselves.
+  const how = (name, steps) => h('details', { class: 'ai-how' }, h('summary', {}, name), h('ol', {}, steps.map((s) => h('li', {}, s))));
+
   mount(root, backToMore('AI assistants', 'Use your cellar from Claude, ChatGPT …'),
     h('section', { class: 'block' },
-      h('p', { class: 'hint' }, 'Connect an AI assistant to your cellar, then just ask: “what should I open with lamb tonight?”, “add the 6 Barolos I bought today, 1,200 kr for all”, “we drank the Musar — it was lovely”. Most assistants ask you to approve each change.'),
-      h('p', { class: 'hint ai-later' }, 'Works now in Claude Code, Claude Desktop, Cursor and other tools that take a server address and a token. Signing in from the Claude and ChatGPT apps is coming.')),
+      h('p', { class: 'hint' }, 'Connect an AI assistant to your cellar, then just ask: “what should I open with lamb tonight?”, “add the 6 Barolos I bought today, 1,200 kr for all”, “we drank the Musar — it was lovely”. Most assistants ask you to approve each change.')),
+    h('section', { class: 'block' },
+      h('h2', {}, 'Connect an app'),
+      h('p', { class: 'hint' }, 'Add Cellar as a connector with this address. The app sends you here to log in and allow it — no token to copy.'),
+      snippet('Server address', url),
+      how('ChatGPT (web)', [
+        'Settings → Security and login → turn on Developer mode.',
+        'Open chatgpt.com/plugins → + → Add custom MCP server.',
+        'Name it Cellar, paste the server address, choose OAuth.',
+        'Create, then install it and sign in to Cellar when asked.',
+        'In a chat, type @ and pick Cellar.',
+      ]),
+      how('Claude (web, desktop or mobile)', [
+        'Settings → Connectors → Add custom connector.',
+        'Name it Cellar and paste the server address.',
+        'Connect, then sign in to Cellar when asked.',
+      ])),
+    h('section', { class: 'block' },
+      h('h2', {}, apps.length ? `Connected apps (${apps.length})` : 'Connected apps'),
+      apps.length
+        ? h('ul', { class: 'fr-list' }, apps.map((a) => h('li', { class: 'fr-item' },
+            h('div', { class: 'fr-main' }, h('span', { class: 'fr-name' }, a.name),
+              h('small', {}, `${a.host ? `${a.host} · ` : ''}connected ${when(a.created_at)} · last used ${when(a.last_used_at)}`)),
+            h('button', { class: 'btn btn-small btn-ghost', onclick: () => disconnect(a), 'aria-label': `Disconnect ${a.name}` }, 'Disconnect'))))
+        : h('p', { class: 'hint' }, 'None yet.')),
     h('section', { class: 'block' },
       h('h2', {}, 'New access token'),
+      h('p', { class: 'hint' }, 'For Claude Code, Cursor and other tools that take a server address and a token.'),
       form, err, fresh),
     h('section', { class: 'block' },
-      h('h2', {}, tokens.length ? `Your tokens (${tokens.length})` : 'Your tokens'),
+      h('h2', {}, tokens.length ? `Your access tokens (${tokens.length})` : 'Your access tokens'),
       tokens.length
         ? h('ul', { class: 'fr-list' }, tokens.map((t) => h('li', { class: 'fr-item' },
             h('div', { class: 'fr-main' }, h('span', { class: 'fr-name' }, t.name),
               h('small', {}, `…${t.token_hint} · made ${when(t.created_at)} · last used ${when(t.last_used_at)}`)),
             h('button', { class: 'btn btn-small btn-ghost', onclick: () => revoke(t), 'aria-label': `Revoke ${t.name}` }, 'Revoke'))))
         : h('p', { class: 'hint' }, 'None yet.')),
-    h('section', { class: 'block' },
-      h('h2', {}, 'Server address'),
-      snippet('MCP server', url)));
+  );
 }

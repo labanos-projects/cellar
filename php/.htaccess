@@ -11,10 +11,19 @@ Options -Indexes
     SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
 </IfModule>
 
+# OAuth discovery under /cellar/.well-known/ (the "path appended" spellings some MCP clients try).
+# The root spellings (labanos.dk/.well-known/…/cellar) are rewrites in php/wellknown/, uploaded by deploy-php.yml.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /cellar/
+    RewriteRule ^\.well-known/(oauth-authorization-server|openid-configuration)$ oauth_meta.php?doc=as [L]
+    RewriteRule ^\.well-known/oauth-protected-resource(/mcp\.php)?$ oauth_meta.php?doc=resource [L]
+</IfModule>
+
 # labanos.dk/cellar/ itself opens the app
 RedirectMatch 302 ^/cellar/?$ /cellar/app/
 
 # Never serve the helper libraries directly
-<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib|price_lib|mail_lib|mail_config|feature_lib|value_lib|mcp_lib)\.php$">
+<FilesMatch "^(lib|catalog_lib|db_connect|db_migrate|ai_config|gemini_lib|label_lib|price_lib|mail_lib|mail_config|feature_lib|value_lib|mcp_lib|oauth_lib)\.php$">
     Require all denied
 </FilesMatch>

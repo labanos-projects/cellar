@@ -125,7 +125,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
@@ -292,11 +292,32 @@ changes as guarded `ALTER`s in try/catch, like di).
   Made/revoked in the app under **More → AI assistants** (`views/assistants.js`, `tokens.php`, needs an app session), which
   shows the token once with paste-ready setup for Claude Code, mcp.json tools and Claude Desktop (via `mcp-remote`).
   Disabled members and revoked tokens get 401 at once; flag off → 403.
-- **Next (not built): OAuth 2.1** so the Claude apps (web/mobile custom connectors) and ChatGPT can sign in: protected-resource
-  metadata + `WWW-Authenticate: … resource_metadata=`, authorization-server metadata (needs a file under
-  `labanos.dk/.well-known/`, outside the `cellar/` deploy dir), dynamic client registration, PKCE authorize page that logs in
-  against `cellar_members`, token endpoint issuing `cellar_api_tokens`.
-- Local test: the official Python SDK (`pip install mcp`; `streamable_http_client` + an httpx2 client with the bearer header).
+- **OAuth 2.1 sign-in** (`php/oauth_lib.php` + `oauth_meta.php`, `oauth_register.php`, `oauth_authorize.php`, `oauth_token.php`) so
+  ChatGPT (developer mode), the Claude apps (custom connectors) and other MCP clients connect with a Cellar login, no token to paste.
+  - mcp.php's 401: `WWW-Authenticate: Bearer resource_metadata="…/oauth_meta.php?doc=resource", scope="cellar"`.
+    Issuer = `https://labanos.dk/cellar` (exact string; `CELLAR_BASE_URL` env overrides it for local tests), resource =
+    `…/cellar/mcp.php`, one scope `cellar`. AS metadata at `oauth_meta.php?doc=as`, and via rewrites at
+    `labanos.dk/.well-known/{oauth-authorization-server,openid-configuration}/cellar` + `…/oauth-protected-resource/cellar/mcp.php`
+    (php/wellknown/*.htaccess, put into the site root's `.well-known/<name>/` by deploy-php.yml — the only files outside `cellar/`)
+    and `/cellar/.well-known/*` (php/.htaccess). The deploy run reports each URL as a notice/warning.
+  - Clients: **CIMD** (`client_id` = https URL of a metadata document, fetched with `safe_fetch`, cached a day; must allow
+    auth method `none`) — ChatGPT's default — or **DCR** (`dcr_…`; `none` = public + PKCE, or `client_secret_post|basic` with a
+    `cellarcs_…` secret; ≤20/h/IP; https redirect URIs or http loopback, loopback port may vary). `cellar_oauth_clients`.
+  - Authorize page: PHP-rendered HTML (CSP with nonce, no framing). Shows the app name + the host it returns to, then login
+    (email/password, same rules as auth.php) or "Continue as …" using the app's session from localStorage (same origin).
+    Needs the `mcp` flag. PKCE S256 only; bad client/redirect is shown, never redirected; every answer back carries
+    `state` + `iss` (RFC 9207 → ChatGPT uses its stable redirect URI). Codes: `cellar_oauth_codes`, 10 min, single use.
+  - Token endpoint: `authorization_code` / `refresh_token`; a consent is a **grant** (`cellar_oauth_grants`); access tokens are
+    `cellar_api_tokens` rows with `grant_id` + `expires_at` (24 h) so mcp.php checks them like hand-made ones (and drops them
+    when the grant is revoked); refresh tokens (`cellarrt_…`) rotate, 180 days sliding. Re-connecting the same app (same client,
+    or same name + redirect URI) replaces the old grant.
+  - App: More → AI assistants lists **Connected apps** (Disconnect = `DELETE tokens.php?app=N`) and how to add Cellar in ChatGPT
+    and Claude. `cellar_oauth_log` (30 days) records register/authorize/token events and failures — read it when a client
+    can't connect (no secrets stored).
+- Local test: the official Python SDK (`pip install mcp`; `streamable_http_client` + an httpx2 client with the bearer header,
+  or `OAuthClientProvider` for the whole OAuth flow — discovery, DCR, PKCE, iss check). `php -S` needs `PHP_CLI_SERVER_WORKERS=4`
+  for CIMD (the server fetches from itself) and a router that mimics the .htaccess rewrites; define `CELLAR_TEST_ALLOW_LOCAL`
+  to allow http://127.0.0.1 client metadata URLs.
 
 ## Database — how I (Claude) work with it
 - App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.

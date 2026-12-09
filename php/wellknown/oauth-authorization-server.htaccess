@@ -1,0 +1,6 @@
+# Uploaded to labanos.dk/.well-known/oauth-authorization-server/.htaccess by the cellar repo's deploy-php.yml — edit it there.
+# OAuth discovery for the issuer https://labanos.dk/cellar (RFC 8414 path insertion: /.well-known/oauth-authorization-server/cellar).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^cellar/?$ /cellar/oauth_meta.php?doc=as [L]
+</IfModule>
