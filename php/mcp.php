@@ -10,8 +10,9 @@
 // Auth: Authorization: Bearer cellar_… — an access token made in the app (More → AI assistants, tokens.php) or
 // issued by OAuth sign-in (oauth_*.php), never an app session token. The tools themselves are in mcp_lib.php,
 // except the tools at the end of this file — expert scores (list_experts, set_expert_scores, add_bottles'
-// expert_scores) and label pictures (set_label_picture, photo_upload_link, add_bottles' picture_url/picture_page) —
-// which are merged in by mcp_all_tools() / mcp_all_call().
+// expert_scores), label pictures (set_label_picture, photo_upload_link, add_bottles' picture_url/picture_page) and
+// drinking windows (set_drinking_window, add_bottles' peak_from/peak_until) — which are merged in by
+// mcp_all_tools() / mcp_all_call().
 //
 //   claude mcp add --transport http cellar https://labanos.dk/cellar/mcp.php --header "Authorization: Bearer cellar_…"
 require_once __DIR__ . '/lib.php';
@@ -33,6 +34,7 @@ Cellar is the user's personal wine (and possibly whisky) cellar: one row per phy
 - Taking out: remove_bottles (drunk/gifted/sold/lost, kept as history). delete_bottles only for bottles added by mistake.
 - Notes and ratings are private to the user; expert scores and the catalogue are shared with all users of the app.
 - Critic scores on an invoice or shop page (RP 95, JS 96, Vinous 94 …): pass them as expert_scores in add_bottles, or use set_expert_scores later. Reuse experts from list_experts; only enter real published scores.
+- Drinking windows: add_bottles only fills a missing window; set_drinking_window sets or corrects it (with peak years and where it comes from, e.g. "Vinous 2024"). Not for whisky.
 - Pictures: an assistant can't pass on the user's photo itself. Read the label from it, add the wine, then use photo_upload_link so the user can attach the photo in the app with one tap; or set_label_picture with a picture of the bottle on the producer's or a shop's page.
 - When the user's wording could match several wines or vintages, ask which one before changing anything.
 TXT;
@@ -122,7 +124,7 @@ if (!$answers) http_out(202);
 http_out(200, $batch ? $answers : $answers[0]);
 
 
-// ── Expert scores ───────────────────────────────────────────────────────────────────────────────────────────
+// ── Expert scores ───────────────────────────────────────────────────────────────────────────────────────
 // Critic scores (shared with every user, like on the wine page) from the assistant, e.g. straight off an invoice.
 // Experts are matched to existing cellar_experts rows so assistants don't create near-duplicates:
 // exact name (case/accents ignored) → MCP_EXPERT_ABBR → a unique part of the name or the publication, where an
@@ -155,6 +157,8 @@ function mcp_all_tools($pdo, $user) {
             . '(producer or shop page) — see set_label_picture'];
         $t['inputSchema']['properties']['picture_page'] = ['type' => 'string', 'description' => 'the page the picture is on (shown as credit), '
             . 'or a product page to take the picture from'];
+        $t['inputSchema']['properties']['peak_from'] = ['type' => 'integer', 'description' => 'first year at its best (fills a gap only, like drink_from)'];
+        $t['inputSchema']['properties']['peak_until'] = ['type' => 'integer', 'description' => 'last year at its best'];
         $t['inputSchema']['properties']['expert_scores'] = ['description' => 'critic scores for this wine/vintage (shared with all '
             . 'users). If one can’t be matched, nothing is added — fix it and call again.'] + $scores;
     }
@@ -187,6 +191,20 @@ function mcp_all_tools($pdo, $user) {
             'page_url' => ['type' => 'string', 'description' => 'https address of the page it is on'],
         ], 'required' => ['vintage_id']],
         'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true]] + $auth;
+    $tools[] = ['name' => 'set_drinking_window', 'title' => 'Set the drinking window',
+        'description' => 'Sets or corrects the drinking window of a vintage (years): drink_from–drink_until and optionally the peak. '
+            . 'Replaces the whole window, so give every part you want kept (get_wine shows the current one). The window is part '
+            . 'of the shared catalogue, like in the app. clear: true removes it. Not for whisky.',
+        'inputSchema' => ['type' => 'object', 'properties' => [
+            'vintage_id' => ['type' => 'integer', 'description' => 'vintage_id from search_cellar or search_catalogue'],
+            'drink_from' => ['type' => 'integer', 'description' => 'first year to drink it'],
+            'drink_until' => ['type' => 'integer', 'description' => 'last year to drink it'],
+            'peak_from' => ['type' => 'integer', 'description' => 'first year at its best (within the window)'],
+            'peak_until' => ['type' => 'integer', 'description' => 'last year at its best'],
+            'source' => ['type' => 'string', 'description' => 'where it comes from, e.g. "Vinous 2024", "producer", "the user"; default "AI assistant"'],
+            'clear' => ['type' => 'boolean', 'description' => 'true removes the window'],
+        ], 'required' => ['vintage_id']],
+        'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false]] + $auth;
     $tools[] = ['name' => 'photo_upload_link', 'title' => 'Link to add my own photo',
         'description' => 'A link that opens the wine in the Cellar app, ready to attach a photo (from the camera roll or a new one). '
             . 'Use it when the user has photographed a bottle in this chat: assistants can’t pass the photo on themselves. '
@@ -206,16 +224,29 @@ function mcp_all_call($pdo, $user, $name, $a) {
         return ['label' => mcp_label($v), 'vintage_id' => (int)$v['id'], 'expert_scores' => mcp_write_scores($pdo, $user['id'], (int)$v['id'], $plan)];
     }
     if ($name === 'set_label_picture') return mcp_label_picture($pdo, (int)($a['vintage_id'] ?? 0), $a['image_url'] ?? null, $a['page_url'] ?? null);
+    if ($name === 'set_drinking_window') return mcp_drinking_window($pdo, $a);
     if ($name === 'photo_upload_link') {
         $v = mcp_vintage_row($pdo, (int)($a['vintage_id'] ?? 0));
         return ['label' => mcp_label($v), 'link' => cellar_base() . '/app/#/v/' . (int)$v['id'] . '?photo=1',
                 'tell_user' => 'Open the link on the phone with the photo and tap “Choose photo”.'];
     }
-    if ($name === 'add_bottles' && (!empty($a['expert_scores']) || !empty($a['picture_url']) || !empty($a['picture_page']))) {
+    if ($name === 'add_bottles' && (!empty($a['expert_scores']) || !empty($a['picture_url']) || !empty($a['picture_page'])
+                                    || isset($a['peak_from']) || isset($a['peak_until']))) {
         $plan = !empty($a['expert_scores']) ? mcp_plan_scores($pdo, $a['expert_scores']) : null; // checked first: a bad score adds no bottles
         $pic = [$a['picture_url'] ?? null, $a['picture_page'] ?? null];
-        unset($a['expert_scores'], $a['picture_url'], $a['picture_page']);
+        $peak = [mcp_year($a['peak_from'] ?? null, 'peak_from'), mcp_year($a['peak_until'] ?? null, 'peak_until')];
+        if ($peak[0] && $peak[1] && $peak[0] > $peak[1]) fail(400, 'peak_from is after peak_until');
+        unset($a['expert_scores'], $a['picture_url'], $a['picture_page'], $a['peak_from'], $a['peak_until']);
         $r = mcp_call($pdo, $user, $name, $a);
+        if ($peak[0] || $peak[1]) {
+            // Like drink_from/until in add_bottles: fills a missing peak only, never for whisky.
+            $v = mcp_vintage_row($pdo, (int)$r['vintage_id']);
+            if ($v['kind'] !== 'spirit' && $v['peak_from'] === null && $v['peak_until'] === null) {
+                $pdo->prepare("UPDATE cellar_vintages SET peak_from = ?, peak_until = ?, window_source = COALESCE(window_source, 'AI assistant') WHERE id = ?")
+                    ->execute([$peak[0], $peak[1], (int)$v['id']]);
+                $r['filled_in'] = array_merge($r['filled_in'] ?? [], array_keys(array_filter(['peak_from' => $peak[0], 'peak_until' => $peak[1]])));
+            }
+        }
         if ($plan) {
             try {
                 $r['expert_scores'] = mcp_write_scores($pdo, $user['id'], (int)$r['vintage_id'], $plan);
@@ -376,7 +407,7 @@ function mcp_list_experts($pdo, $a, $whisky) {
         $s->fetchAll());
 }
 
-// ── Label pictures ────────────────────────────────────────────────────────────────────────────────────────
+// ── Label pictures ────────────────────────────────────────────────────────────────────────────────────
 // Linked pictures work like "Find a picture online" in the app (label_lib.php): the address of a picture on a
 // producer/shop page plus that page as credit, never a copy, fetched with safe_fetch() (public hosts only).
 // The user's own photo (label_image_credit NULL) always wins and is never replaced from here. The user's own photo
@@ -410,4 +441,42 @@ function mcp_label_picture($pdo, $vid, $image, $page, $gapOnly = false) {
     $pdo->prepare("UPDATE cellar_vintages SET label_image_url = ?, label_image_credit = ? WHERE id = ?")->execute([$image, $credit, $vid]);
     return ['label' => mcp_label($v), 'vintage_id' => $vid,
             'picture' => ['image_url' => $image, 'credit' => host_of($credit), 'size' => "{$dim[0]}×{$dim[1]}"]];
+}
+
+// ── Drinking windows ──────────────────────────────────────────────────────────────────────────────────────
+// The window lives on the (shared) vintage row, as in the app's "Drinking window" sheet. add_bottles only fills a
+// missing one; set_drinking_window replaces it. Whisky has no window.
+
+function mcp_year($v, $what) {
+    if ($v === null || $v === '') return null;
+    return mcp_int($v, 1900, 2150, $what);
+}
+
+function mcp_drinking_window($pdo, $a) {
+    $v = mcp_vintage_row($pdo, (int)($a['vintage_id'] ?? 0));
+    if ($v['kind'] === 'spirit') fail(400, 'Whisky has no drinking window in Cellar');
+    $vid = (int)$v['id'];
+    if (!empty($a['clear'])) {
+        $pdo->prepare("UPDATE cellar_vintages SET drink_from = NULL, drink_until = NULL, peak_from = NULL, peak_until = NULL, window_source = NULL WHERE id = ?")
+            ->execute([$vid]);
+        return ['label' => mcp_label($v), 'vintage_id' => $vid, 'window' => null];
+    }
+    $w = [];
+    foreach (['drink_from', 'drink_until', 'peak_from', 'peak_until'] as $k) $w[$k] = mcp_year($a[$k] ?? null, $k);
+    if (!$w['drink_from'] && !$w['drink_until']) fail(400, 'Give drink_from and/or drink_until (or clear: true)');
+    if ($w['drink_from'] && $w['drink_until'] && $w['drink_from'] > $w['drink_until']) fail(400, 'drink_from is after drink_until');
+    if ($w['peak_from'] && $w['peak_until'] && $w['peak_from'] > $w['peak_until']) fail(400, 'peak_from is after peak_until');
+    foreach (['peak_from', 'peak_until'] as $k) {
+        if ($w[$k] && (($w['drink_from'] && $w[$k] < $w['drink_from']) || ($w['drink_until'] && $w[$k] > $w['drink_until']))) {
+            fail(400, "$k ({$w[$k]}) must be inside the drinking window");
+        }
+    }
+    $vint = (int)$v['vintage'];
+    if ($vint && $w['drink_until'] && $w['drink_until'] < $vint) fail(400, "drink_until is before the vintage ($vint)");
+    $source = mb_substr(trim((string)($a['source'] ?? '')), 0, 100) ?: 'AI assistant';
+    $pdo->prepare("UPDATE cellar_vintages SET drink_from = ?, drink_until = ?, peak_from = ?, peak_until = ?, window_source = ? WHERE id = ?")
+        ->execute([$w['drink_from'], $w['drink_until'], $w['peak_from'], $w['peak_until'], $source, $vid]);
+    $old = mcp_window($v);
+    return mcp_compact(['label' => mcp_label($v), 'vintage_id' => $vid, 'window' => mcp_window($w), 'source' => $source,
+                        'was' => $old ? $old['text'] . ($v['window_source'] ? " ({$v['window_source']})" : '') : null]);
 }
