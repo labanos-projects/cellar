@@ -20,6 +20,7 @@ import { refreshFeatures } from './features.js';
 import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
 import { openAssistant } from './assistant.js';
+import { offerPhoto } from './photolink.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
@@ -94,8 +95,8 @@ function render() {
     Promise.resolve(PUBLIC[pubPath](app, Object.fromEntries(new URLSearchParams(qs || '')))).catch(() => {});
     return;
   }
-  // An invite link opened while logged out: log in first, then land on the invite.
-  if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { if (pubPath !== '/friend') go('/'); render(); },
+  // An invite link (or an assistant's photo link) opened while logged out: log in first, then land on it.
+  if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { if (pubPath !== '/friend' && !/^\/v\/\d+$/.test(pubPath)) go('/'); render(); },
     note: pubPath === '/friend' ? 'Log in to answer the friend invite. New here? Request access first, then open the link again.' : null })); return; }
   // Just logged in (or an older session): fetch flags + admin status, redraw when they arrive.
   if (!Array.isArray(session.get().features)) refreshFeatures(render, { force: true });
@@ -128,7 +129,13 @@ function render() {
   shownHash = here;
   mount(app, main, nav);
   window.scrollTo(0, 0);
-  Promise.resolve(view(main, ...params)).then(() => { if (restore && hashNow() === here) window.scrollTo(0, restore); }).catch((e) => {
+  // #/v/N?photo=1 from an AI assistant: once the wine page is up, ask for the photo (once — the flag is dropped).
+  const wantPhoto = view === vintageView && new URLSearchParams(qs || '').get('photo') === '1';
+  if (wantPhoto) history.replaceState(history.state, '', `#${path}`);
+  Promise.resolve(view(main, ...params)).then(() => {
+    if (restore && hashNow() === here) window.scrollTo(0, restore);
+    if (wantPhoto) offerPhoto(Number(params[0]), render);
+  }).catch((e) => {
     mount(main, h('div', { class: 'empty' }, h('p', {}, e.message || 'Something went wrong.'),
       h('button', { class: 'btn', onclick: render }, 'Try again')));
   });
