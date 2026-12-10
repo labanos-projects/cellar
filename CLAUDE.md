@@ -284,6 +284,24 @@ changes as guarded `ALTER`s in try/catch, like di).
   producer+wine_name, reuses an existing producer+name, fills window/ABV gaps only, window_source 'AI assistant'),
   `remove_bottles`, `delete_bottles`, `set_note` (appends by default), `set_rating`, `watch_wine`. Whisky fields/kind only
   with the `whisky` flag. Answers are compact JSON text (nulls dropped) to save the assistant's context.
+- **Tools added in `mcp.php` itself** (2026-12-10; they wrap `mcp_tools()`/`mcp_call()` via `mcp_all_tools()`/`mcp_all_call()`
+  at the end of mcp.php — top-level `const`s used by them must sit at the *top* of the file, the script exits before the end):
+  - **Expert scores** (shared): `list_experts` (read) and `set_expert_scores {vintage_id, scores[]}`; `add_bottles` also takes
+    `expert_scores[]` so scores on an invoice/shop page go in with the bottles. A score item = `expert` | `expert_id`, `score`
+    (number, or "95-97" / "17.5+" → midpoint/number + `score_text` as written; null deletes), `note`. Matching (`mcp_find_expert()`):
+    exact name (case/accents ignored) → `MCP_EXPERT_ABBR` (RP/WA, JS, WS, WE, JD …) → a unique part of the name or publication,
+    where an organisation-level row ("Decanter") beats a person writing for it ("Aldo Fiordelli (Decanter)"). Ambiguous → 409 with
+    candidates; unknown → 404 with close names; a new expert only with `new_expert: true`. All scores are checked
+    (`mcp_plan_scores()`) before anything is written, so a bad score adds no bottles either.
+  - **Label pictures**: assistants can see a chat photo but can't pass its bytes to a tool. `set_label_picture {vintage_id, image_url?,
+    page_url?}` links a picture like "Find a picture online" (linked not copied, page as credit, `probe_image`/`best_label_image`,
+    ≥200 px, no Gemini) and never replaces the user's own photo. `photo_upload_link {vintage_id}` → `…/app/#/v/N?photo=1`; the app
+    (`src/photolink.js`, hooked in `main.js`) opens the wine with an "Add your photo" sheet (camera roll or camera, existing
+    photo.php upload), drops `?photo=1` from the address, and returns to the wine after a login. `add_bottles` takes
+    `picture_url`/`picture_page` (gap only; a picture problem never undoes the add).
+  - **Drinking window**: `set_drinking_window {vintage_id, drink_from, drink_until, peak_from, peak_until, source, clear}` replaces the
+    whole window (source default 'AI assistant'; answer includes `was`). Checks: years 1900–2150, from ≤ until, peak inside the window,
+    not ending before the vintage, not for whisky. `add_bottles` takes `peak_from`/`peak_until` (gap only, like drink_from/until).
 - `fail()` in lib.php **throws `ApiError`** when `$GLOBALS['cellar_throw']` is set (only mcp.php sets it), so the shared
   helpers (`ensure_vintage`, `resolve_producer` …) become tool errors (`isError: true`) instead of ending the request.
 - **Auth = access tokens**, not app sessions: `cellar_api_tokens` (SHA-256, `cellar_` prefix, name, last 4 chars, last used,
