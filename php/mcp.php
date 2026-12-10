@@ -9,8 +9,9 @@
 //
 // Auth: Authorization: Bearer cellar_… — an access token made in the app (More → AI assistants, tokens.php) or
 // issued by OAuth sign-in (oauth_*.php), never an app session token. The tools themselves are in mcp_lib.php,
-// except the expert-score tools, which are at the end of this file (list_experts, set_expert_scores and the
-// expert_scores field of add_bottles) and are merged in by mcp_all_tools() / mcp_all_call().
+// except the tools at the end of this file — expert scores (list_experts, set_expert_scores, add_bottles'
+// expert_scores) and label pictures (set_label_picture, photo_upload_link, add_bottles' picture_url/picture_page) —
+// which are merged in by mcp_all_tools() / mcp_all_call().
 //
 //   claude mcp add --transport http cellar https://labanos.dk/cellar/mcp.php --header "Authorization: Bearer cellar_…"
 require_once __DIR__ . '/lib.php';
@@ -32,6 +33,7 @@ Cellar is the user's personal wine (and possibly whisky) cellar: one row per phy
 - Taking out: remove_bottles (drunk/gifted/sold/lost, kept as history). delete_bottles only for bottles added by mistake.
 - Notes and ratings are private to the user; expert scores and the catalogue are shared with all users of the app.
 - Critic scores on an invoice or shop page (RP 95, JS 96, Vinous 94 …): pass them as expert_scores in add_bottles, or use set_expert_scores later. Reuse experts from list_experts; only enter real published scores.
+- Pictures: an assistant can't pass on the user's photo itself. Read the label from it, add the wine, then use photo_upload_link so the user can attach the photo in the app with one tap; or set_label_picture with a picture of the bottle on the producer's or a shop's page.
 - When the user's wording could match several wines or vintages, ask which one before changing anything.
 TXT;
 
@@ -120,7 +122,7 @@ if (!$answers) http_out(202);
 http_out(200, $batch ? $answers : $answers[0]);
 
 
-// ── Expert scores ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── Expert scores ───────────────────────────────────────────────────────────────────────────────────────────
 // Critic scores (shared with every user, like on the wine page) from the assistant, e.g. straight off an invoice.
 // Experts are matched to existing cellar_experts rows so assistants don't create near-duplicates:
 // exact name (case/accents ignored) → MCP_EXPERT_ABBR → a unique part of the name or the publication, where an
@@ -147,7 +149,12 @@ function mcp_all_tools($pdo, $user) {
     $auth = ['securitySchemes' => [['type' => 'oauth2', 'scopes' => [OAUTH_SCOPE]]]];
     foreach ($tools as &$t) {
         if ($t['name'] !== 'add_bottles') continue;
-        $t['description'] .= ' Critic scores from the invoice or shop page can go in expert_scores.';
+        $t['description'] .= ' Critic scores from the invoice or shop page can go in expert_scores. picture_url / picture_page '
+            . 'link a picture of the bottle from the web (only if the vintage has no picture yet).';
+        $t['inputSchema']['properties']['picture_url'] = ['type' => 'string', 'description' => 'https address of a picture of the bottle '
+            . '(producer or shop page) — see set_label_picture'];
+        $t['inputSchema']['properties']['picture_page'] = ['type' => 'string', 'description' => 'the page the picture is on (shown as credit), '
+            . 'or a product page to take the picture from'];
         $t['inputSchema']['properties']['expert_scores'] = ['description' => 'critic scores for this wine/vintage (shared with all '
             . 'users). If one can’t be matched, nothing is added — fix it and call again.'] + $scores;
     }
@@ -169,6 +176,25 @@ function mcp_all_tools($pdo, $user) {
             'scores' => ['minItems' => 1] + $scores,
         ], 'required' => ['vintage_id', 'scores']],
         'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false]] + $auth;
+    $tools[] = ['name' => 'set_label_picture', 'title' => 'Link a picture of the bottle',
+        'description' => 'Shows a picture of the bottle on the wine page, linked (not copied) from the producer’s or a shop’s web page, '
+            . 'with that page as credit. Give image_url (a direct picture address) and/or page_url (a product page — the best '
+            . 'bottle picture on it is picked). A photo the user took themselves is never replaced. You can’t send the user’s own '
+            . 'photo this way — use photo_upload_link for that.',
+        'inputSchema' => ['type' => 'object', 'properties' => [
+            'vintage_id' => ['type' => 'integer', 'description' => 'vintage_id from search_cellar or search_catalogue'],
+            'image_url' => ['type' => 'string', 'description' => 'https address of the picture itself'],
+            'page_url' => ['type' => 'string', 'description' => 'https address of the page it is on'],
+        ], 'required' => ['vintage_id']],
+        'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => true]] + $auth;
+    $tools[] = ['name' => 'photo_upload_link', 'title' => 'Link to add my own photo',
+        'description' => 'A link that opens the wine in the Cellar app, ready to attach a photo (from the camera roll or a new one). '
+            . 'Use it when the user has photographed a bottle in this chat: assistants can’t pass the photo on themselves. '
+            . 'Give the user the link to tap (they must be logged in to the app on that device).',
+        'inputSchema' => ['type' => 'object', 'properties' => [
+            'vintage_id' => ['type' => 'integer', 'description' => 'vintage_id from search_cellar, search_catalogue or add_bottles'],
+        ], 'required' => ['vintage_id']],
+        'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false]] + $auth;
     return $tools;
 }
 
@@ -179,16 +205,36 @@ function mcp_all_call($pdo, $user, $name, $a) {
         $plan = mcp_plan_scores($pdo, $a['scores'] ?? null);
         return ['label' => mcp_label($v), 'vintage_id' => (int)$v['id'], 'expert_scores' => mcp_write_scores($pdo, $user['id'], (int)$v['id'], $plan)];
     }
-    if ($name === 'add_bottles' && !empty($a['expert_scores'])) {
-        $plan = mcp_plan_scores($pdo, $a['expert_scores']); // checked first: a bad score adds no bottles
-        unset($a['expert_scores']);
+    if ($name === 'set_label_picture') return mcp_label_picture($pdo, (int)($a['vintage_id'] ?? 0), $a['image_url'] ?? null, $a['page_url'] ?? null);
+    if ($name === 'photo_upload_link') {
+        $v = mcp_vintage_row($pdo, (int)($a['vintage_id'] ?? 0));
+        return ['label' => mcp_label($v), 'link' => cellar_base() . '/app/#/v/' . (int)$v['id'] . '?photo=1',
+                'tell_user' => 'Open the link on the phone with the photo and tap “Choose photo”.'];
+    }
+    if ($name === 'add_bottles' && (!empty($a['expert_scores']) || !empty($a['picture_url']) || !empty($a['picture_page']))) {
+        $plan = !empty($a['expert_scores']) ? mcp_plan_scores($pdo, $a['expert_scores']) : null; // checked first: a bad score adds no bottles
+        $pic = [$a['picture_url'] ?? null, $a['picture_page'] ?? null];
+        unset($a['expert_scores'], $a['picture_url'], $a['picture_page']);
         $r = mcp_call($pdo, $user, $name, $a);
-        try {
-            $r['expert_scores'] = mcp_write_scores($pdo, $user['id'], (int)$r['vintage_id'], $plan);
-        } catch (Throwable $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            error_log('mcp add_bottles scores: ' . $e->getMessage());
-            $r['expert_scores'] = 'The bottles were added, but the scores could not be saved — try set_expert_scores.';
+        if ($plan) {
+            try {
+                $r['expert_scores'] = mcp_write_scores($pdo, $user['id'], (int)$r['vintage_id'], $plan);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('mcp add_bottles scores: ' . $e->getMessage());
+                $r['expert_scores'] = 'The bottles were added, but the scores could not be saved — try set_expert_scores.';
+            }
+        }
+        if ($pic[0] || $pic[1]) {
+            // A picture is a nice-to-have: the bottles stay added whatever happens here.
+            try {
+                $r['picture'] = mcp_label_picture($pdo, (int)$r['vintage_id'], $pic[0], $pic[1], true)['picture'];
+            } catch (ApiError $e) {
+                $r['picture'] = 'Not set: ' . $e->getMessage();
+            } catch (Throwable $e) {
+                error_log('mcp add_bottles picture: ' . $e->getMessage());
+                $r['picture'] = 'Not set — try set_label_picture.';
+            }
         }
         return $r;
     }
@@ -328,4 +374,40 @@ function mcp_list_experts($pdo, $a, $whisky) {
     return array_map(fn($e) => mcp_compact(['expert_id' => (int)$e['id'], 'name' => $e['name'], 'scale' => (int)$e['scale'],
         'publication' => $e['publication'], 'for' => $e['applies_to'] === 'both' ? null : $e['applies_to'], 'scores' => (int)$e['scores']]),
         $s->fetchAll());
+}
+
+// ── Label pictures ────────────────────────────────────────────────────────────────────────────────────────
+// Linked pictures work like "Find a picture online" in the app (label_lib.php): the address of a picture on a
+// producer/shop page plus that page as credit, never a copy, fetched with safe_fetch() (public hosts only).
+// The user's own photo (label_image_credit NULL) always wins and is never replaced from here. The user's own photo
+// can't come through MCP (assistants can't pass image bytes on), so photo_upload_link sends them to the app.
+
+function mcp_https($u, $what) {
+    $u = trim((string)$u);
+    if ($u === '') return null;
+    if (mb_strlen($u) > 1000 || !preg_match('#^https?://#i', $u) || !filter_var($u, FILTER_VALIDATE_URL)) fail(400, "$what must be a full http(s) address");
+    return $u;
+}
+
+// $gapOnly: leave an existing linked picture alone too (used by add_bottles).
+function mcp_label_picture($pdo, $vid, $image, $page, $gapOnly = false) {
+    $v = mcp_vintage_row($pdo, $vid);
+    $image = mcp_https($image, 'image_url');
+    $page = mcp_https($page, 'page_url');
+    if (!$image && !$page) fail(400, 'Give image_url and/or page_url');
+    if ($v['label_image_url'] && !$v['label_image_credit']) fail(409, mcp_label($v) . ' already has the user’s own photo, which is kept');
+    if ($gapOnly && $v['label_image_url']) fail(409, mcp_label($v) . ' already has a picture');
+    if ($image) {
+        $dim = probe_image($image);
+        if (!$dim) fail(422, 'That address isn’t a picture we can load (JPEG, PNG, WebP or GIF on a public site)');
+        if (min($dim) < 200) fail(422, "That picture is too small ({$dim[0]}×{$dim[1]}) — look for a bigger one");
+        $credit = $page ?: $image;
+    } else {
+        $best = best_label_image([['url' => $page, 'kind' => 'producer']], microtime(true) + 20);
+        if (!$best) fail(422, 'Found no usable bottle picture on that page — give image_url directly');
+        [$image, $credit, $dim] = [$best['image_url'], $best['credit_url'], [$best['width'], $best['height']]];
+    }
+    $pdo->prepare("UPDATE cellar_vintages SET label_image_url = ?, label_image_credit = ? WHERE id = ?")->execute([$image, $credit, $vid]);
+    return ['label' => mcp_label($v), 'vintage_id' => $vid,
+            'picture' => ['image_url' => $image, 'credit' => host_of($credit), 'size' => "{$dim[0]}×{$dim[1]}"]];
 }
