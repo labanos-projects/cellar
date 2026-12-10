@@ -8,7 +8,9 @@
 //   GET / DELETE   405 — there is no server-to-client stream and no session to end.
 //
 // Auth: Authorization: Bearer cellar_… — an access token made in the app (More → AI assistants, tokens.php) or
-// issued by OAuth sign-in (oauth_*.php), never an app session token. The tools themselves are in mcp_lib.php.
+// issued by OAuth sign-in (oauth_*.php), never an app session token. The tools themselves are in mcp_lib.php,
+// except the expert-score tools, which are at the end of this file (list_experts, set_expert_scores and the
+// expert_scores field of add_bottles) and are merged in by mcp_all_tools() / mcp_all_call().
 //
 //   claude mcp add --transport http cellar https://labanos.dk/cellar/mcp.php --header "Authorization: Bearer cellar_…"
 require_once __DIR__ . '/lib.php';
@@ -17,6 +19,11 @@ mcp_migrate($pdo);
 value_migrate($pdo); // the value tables may not exist yet if value.php has never run
 
 const MCP_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+// Expert scores (functions at the end of this file): max per call, and short forms seen on invoices → expert name.
+const MCP_MAX_SCORES = 15;
+const MCP_EXPERT_ABBR = ['rp' => "Robert Parker's Wine Advocate", 'wa' => "Robert Parker's Wine Advocate",
+    'js' => 'James Suckling', 'ws' => 'Wine Spectator', 'we' => 'Wine Enthusiast', 'jd' => 'Jeb Dunnuck',
+    'w&s' => 'Wine & Spirits', 'dec' => 'Decanter', 'ja' => 'Jane Anson', 'ta' => 'Tim Atkin MW'];
 const MCP_INSTRUCTIONS = <<<TXT
 Cellar is the user's personal wine (and possibly whisky) cellar: one row per physical bottle, grouped by wine, vintage and bottle size.
 - Find bottles with search_cellar (no arguments = the whole cellar; drink="drinkable" for what to open now), then get_wine for details. Ids from one call feed the next (vintage_id, wine_id).
@@ -24,6 +31,7 @@ Cellar is the user's personal wine (and possibly whisky) cellar: one row per phy
 - Adding: search_catalogue first and reuse wine_id/vintage_id when the wine is there; otherwise add_bottles with producer + wine_name + origin + style. Prices are per bottle.
 - Taking out: remove_bottles (drunk/gifted/sold/lost, kept as history). delete_bottles only for bottles added by mistake.
 - Notes and ratings are private to the user; expert scores and the catalogue are shared with all users of the app.
+- Critic scores on an invoice or shop page (RP 95, JS 96, Vinous 94 …): pass them as expert_scores in add_bottles, or use set_expert_scores later. Reuse experts from list_experts; only enter real published scores.
 - When the user's wording could match several wines or vintages, ask which one before changing anything.
 TXT;
 
@@ -80,14 +88,14 @@ function handle($pdo, $user, $req) {
         case 'ping':
             return rpc_result($id, new stdClass());
         case 'tools/list':
-            return rpc_result($id, ['tools' => mcp_tools($pdo, $user)]);
+            return rpc_result($id, ['tools' => mcp_all_tools($pdo, $user)]);
         case 'tools/call':
             $name = (string)($p['name'] ?? '');
-            $known = array_column(mcp_tools($pdo, $user), 'name');
+            $known = array_column(mcp_all_tools($pdo, $user), 'name');
             if (!in_array($name, $known, true)) return rpc_error($id, -32602, "Unknown tool: $name");
             $args = is_array($p['arguments'] ?? null) ? $p['arguments'] : [];
             try {
-                $data = mcp_call($pdo, $user, $name, $args);
+                $data = mcp_all_call($pdo, $user, $name, $args);
                 $text = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 return rpc_result($id, ['content' => [['type' => 'text', 'text' => $text]], 'isError' => false]);
             } catch (ApiError $e) {
@@ -110,3 +118,214 @@ $batch = $msg !== [] && array_keys($msg) === range(0, count($msg) - 1);
 $answers = array_values(array_filter(array_map(fn($r) => handle($pdo, $user, $r), $batch ? $msg : [$msg])));
 if (!$answers) http_out(202);
 http_out(200, $batch ? $answers : $answers[0]);
+
+
+// ── Expert scores ─────────────────────────────────────────────────────────────────────────────────────────────
+// Critic scores (shared with every user, like on the wine page) from the assistant, e.g. straight off an invoice.
+// Experts are matched to existing cellar_experts rows so assistants don't create near-duplicates:
+// exact name (case/accents ignored) → MCP_EXPERT_ABBR → a unique part of the name or the publication, where an
+// organisation-level row ("Decanter") wins over a person writing for it ("Aldo Fiordelli (Decanter)").
+// Ambiguous → error listing the candidates; unknown → error with close names; a new expert only with new_expert: true.
+// Everything is checked before anything is written, so a bad score leaves the cellar untouched (bottles included).
+
+// (MCP_MAX_SCORES and MCP_EXPERT_ABBR are defined at the top: this part of the script never runs, only its functions.)
+
+function mcp_all_tools($pdo, $user) {
+    $whisky = feature_on($pdo, $user, 'whisky');
+    $scores = ['type' => 'array', 'maxItems' => MCP_MAX_SCORES, 'items' => ['type' => 'object', 'properties' => [
+        'expert' => ['type' => 'string', 'description' => 'name as in list_experts (abbreviations like RP, WA, JS, WS, WE, JD and '
+                     . 'unique parts like "Parker" or "Suckling" are understood); or give expert_id'],
+        'expert_id' => ['type' => 'integer'],
+        'score' => ['type' => ['number', 'string', 'null'], 'description' => 'on the expert’s own scale (100 or 20 points); '
+                    . 'a range or a plus as written, e.g. "95-97" or "17.5+", is kept as written. null removes that expert’s score'],
+        'note' => ['type' => 'string', 'description' => 'source, e.g. issue/date or "from the Kinnerup invoice"'],
+        'new_expert' => ['type' => 'boolean', 'description' => 'true only to add an expert that list_experts doesn’t have'],
+        'scale' => ['type' => 'integer', 'enum' => [100, 20], 'description' => 'new experts only', 'default' => 100],
+        'publication' => ['type' => 'string', 'description' => 'new experts only, e.g. "Vinous.com"'],
+    ]]];
+    $tools = mcp_tools($pdo, $user);
+    $auth = ['securitySchemes' => [['type' => 'oauth2', 'scopes' => [OAUTH_SCOPE]]]];
+    foreach ($tools as &$t) {
+        if ($t['name'] !== 'add_bottles') continue;
+        $t['description'] .= ' Critic scores from the invoice or shop page can go in expert_scores.';
+        $t['inputSchema']['properties']['expert_scores'] = ['description' => 'critic scores for this wine/vintage (shared with all '
+            . 'users). If one can’t be matched, nothing is added — fix it and call again.'] + $scores;
+    }
+    unset($t);
+    $tools[] = ['name' => 'list_experts', 'title' => 'List wine' . ($whisky ? ' and whisky' : '') . ' critics',
+        'description' => 'The critics/publications that expert scores are filed under (shared by all users), with their scale and '
+            . 'how many scores each has. Check it before adding scores so an existing expert is reused.',
+        'inputSchema' => ['type' => 'object', 'properties' => [
+            'query' => ['type' => 'string', 'description' => 'optional; matches name or publication'],
+            'for' => ['type' => 'string', 'enum' => $whisky ? ['wine', 'whisky'] : ['wine']],
+        ]],
+        'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => false]] + $auth;
+    $tools[] = ['name' => 'set_expert_scores', 'title' => 'Add expert scores',
+        'description' => 'Adds or replaces critic scores (Wine Advocate, James Suckling, Vinous …) on a vintage. They are shared with '
+            . 'every user of the app, so only enter real published scores. One score per expert per vintage: a new score replaces '
+            . 'the old one. All-or-nothing: if one expert can’t be matched, nothing is saved.',
+        'inputSchema' => ['type' => 'object', 'properties' => [
+            'vintage_id' => ['type' => 'integer', 'description' => 'vintage_id from search_cellar or search_catalogue'],
+            'scores' => ['minItems' => 1] + $scores,
+        ], 'required' => ['vintage_id', 'scores']],
+        'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => true, 'openWorldHint' => false]] + $auth;
+    return $tools;
+}
+
+function mcp_all_call($pdo, $user, $name, $a) {
+    if ($name === 'list_experts') return mcp_list_experts($pdo, $a, feature_on($pdo, $user, 'whisky'));
+    if ($name === 'set_expert_scores') {
+        $v = mcp_vintage_row($pdo, (int)($a['vintage_id'] ?? 0));
+        $plan = mcp_plan_scores($pdo, $a['scores'] ?? null);
+        return ['label' => mcp_label($v), 'vintage_id' => (int)$v['id'], 'expert_scores' => mcp_write_scores($pdo, $user['id'], (int)$v['id'], $plan)];
+    }
+    if ($name === 'add_bottles' && !empty($a['expert_scores'])) {
+        $plan = mcp_plan_scores($pdo, $a['expert_scores']); // checked first: a bad score adds no bottles
+        unset($a['expert_scores']);
+        $r = mcp_call($pdo, $user, $name, $a);
+        try {
+            $r['expert_scores'] = mcp_write_scores($pdo, $user['id'], (int)$r['vintage_id'], $plan);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('mcp add_bottles scores: ' . $e->getMessage());
+            $r['expert_scores'] = 'The bottles were added, but the scores could not be saved — try set_expert_scores.';
+        }
+        return $r;
+    }
+    return mcp_call($pdo, $user, $name, $a);
+}
+
+function mcp_norm($x) {
+    $x = mb_strtolower((string)$x);
+    $x = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $x) ?: $x;
+    return preg_replace('/[^a-z0-9]/', '', $x);
+}
+
+// The existing expert a score spec points at, or an unsaved one (id null) for new_expert: true. Never writes.
+function mcp_find_expert($all, $sc) {
+    if (!empty($sc['expert_id'])) {
+        foreach ($all as $e) if ((int)$e['id'] === (int)$sc['expert_id']) return $e;
+        fail(404, "No expert with id {$sc['expert_id']} — see list_experts");
+    }
+    $name = trim(preg_replace('/\s+/u', ' ', (string)($sc['expert'] ?? '')));
+    if ($name === '') fail(400, 'Each score needs expert or expert_id');
+    if (mb_strlen($name) > 120) fail(400, 'Expert name is too long');
+    $low = mb_strtolower($name);
+    $q = mcp_norm(MCP_EXPERT_ABBR[$low] ?? $name);
+    foreach ($all as $e) if (mcp_norm($e['name']) === $q) return $e;
+
+    if (strlen($q) >= 4) {
+        $hits = array_values(array_filter($all, function ($e) use ($q) {
+            $pub = mcp_norm(preg_replace('/\.(com|net|org|wine|ch|nz|pt|eu|de|com\.au)$/i', '', (string)$e['publication']));
+            return strpos(mcp_norm($e['name']), $q) !== false || ($pub !== '' && $pub === $q);
+        }));
+        $top = array_values(array_filter($hits, fn($e) => strpos($e['name'], '(') === false));
+        if (count($top) === 1) return $top[0];
+        if (!$top && count($hits) === 1) return $hits[0];
+        if ($hits && empty($sc['new_expert'])) {
+            fail(409, "“{$name}” could be " . implode(', ', array_map(fn($e) => "{$e['name']} (expert_id {$e['id']})", array_slice($hits, 0, 6)))
+                . ' — give expert_id or the exact name');
+        }
+    }
+    if (empty($sc['new_expert'])) {
+        $close = array_filter($all, function ($e) use ($name) {
+            foreach (mcp_words($name) as $w) if (mb_strlen($w) >= 4 && mb_stripos($e['name'] . ' ' . $e['publication'], $w) !== false) return true;
+            return false;
+        });
+        fail(404, "No expert called “{$name}”."
+            . ($close ? ' Close: ' . implode(', ', array_map(fn($e) => "{$e['name']} (expert_id {$e['id']})", array_slice($close, 0, 6))) . '.' : '')
+            . ' Check list_experts, or set new_expert: true (with scale and publication) to add it.');
+    }
+    return ['id' => null, 'name' => $name, 'scale' => (int)($sc['scale'] ?? 100) === 20 ? 20 : 100,
+            'publication' => mb_substr(trim((string)($sc['publication'] ?? '')), 0, 150) ?: null];
+}
+
+// A number on the given scale, whole or half points ("91", "17,5"); same rules as score_value() in vintages.php.
+function mcp_score_num($v, $max, $what) {
+    $n = is_numeric($v) ? (float)$v : (is_string($v) && is_numeric(str_replace(',', '.', trim($v))) ? (float)str_replace(',', '.', trim($v)) : null);
+    if ($n === null || $n < 0 || $n > $max) fail(400, "$what must be a number from 0 to $max");
+    return round($n * 2) / 2;
+}
+
+// "95-97" → 96 (kept as written); "17.5+" → 17.5 (kept as written); 93 → 93. Returns [number, text or null].
+function mcp_parse_score($v, $scale, $who) {
+    $what = "The score for $who ($scale-point scale)";
+    if (is_int($v) || is_float($v)) return [mcp_score_num($v, $scale, $what), null];
+    $t = trim(str_replace(',', '.', (string)$v));
+    if (is_numeric($t)) return [mcp_score_num($t, $scale, $what), null];
+    if (preg_match('/^(\d+(?:\.\d+)?)\s*[-–\/]\s*(\d+(?:\.\d+)?)$/u', $t, $m)) {
+        return [mcp_score_num(((float)$m[1] + (float)$m[2]) / 2, $scale, $what), mb_substr(trim((string)$v), 0, 30)];
+    }
+    if (preg_match('/^(\d+(?:\.\d+)?)\s*\+$/', $t, $m)) return [mcp_score_num($m[1], $scale, $what), mb_substr(trim((string)$v), 0, 30)];
+    fail(400, "Can’t read the score “{$v}” for $who — give a number on the $scale-point scale");
+}
+
+// Checks a list of score specs without writing anything. Returns the plan for mcp_write_scores().
+function mcp_plan_scores($pdo, $list) {
+    if (!is_array($list) || !$list) fail(400, 'scores must be a non-empty list');
+    if (count($list) > MCP_MAX_SCORES) fail(400, 'At most ' . MCP_MAX_SCORES . ' scores at once');
+    $all = $pdo->query("SELECT id, name, scale, publication FROM cellar_experts")->fetchAll();
+    $plan = []; $seen = [];
+    foreach ($list as $sc) {
+        if (!is_array($sc)) fail(400, 'Each score is an object {expert, score}');
+        $ex = mcp_find_expert($all, $sc);
+        $key = $ex['id'] ?? 'new:' . mcp_norm($ex['name']);
+        if (isset($seen[$key])) fail(400, "{$ex['name']} is in the list twice");
+        $seen[$key] = true;
+        if (!array_key_exists('score', $sc)) fail(400, "Give a score for {$ex['name']} (null removes it)");
+        $del = $sc['score'] === null || $sc['score'] === '';
+        if ($del && $ex['id'] === null) fail(400, "{$ex['name']} has no scores to remove");
+        [$score, $text] = $del ? [null, null] : mcp_parse_score($sc['score'], (int)$ex['scale'], $ex['name']);
+        $plan[] = ['expert' => $ex, 'delete' => $del, 'score' => $score, 'text' => $text,
+                   'note' => mb_substr(trim((string)($sc['note'] ?? '')), 0, 500) ?: null];
+    }
+    return $plan;
+}
+
+function mcp_write_scores($pdo, $uid, $vid, $plan) {
+    $done = []; $created = [];
+    $pdo->beginTransaction();
+    try {
+        foreach ($plan as $p) {
+            $ex = $p['expert'];
+            if ($ex['id'] === null) {
+                $s = $pdo->prepare("SELECT id FROM cellar_experts WHERE name = ?"); // made meanwhile by someone else?
+                $s->execute([$ex['name']]);
+                if (!($ex['id'] = (int)$s->fetchColumn())) {
+                    $pdo->prepare("INSERT INTO cellar_experts (name, applies_to, scale, publication, created_by) VALUES (?, 'both', ?, ?, ?)")
+                        ->execute([$ex['name'], $ex['scale'], $ex['publication'], $uid]);
+                    $ex['id'] = (int)$pdo->lastInsertId();
+                    $created[] = $ex['name'];
+                }
+            }
+            if ($p['delete']) {
+                $pdo->prepare("DELETE FROM cellar_expert_ratings WHERE vintage_id = ? AND expert_id = ?")->execute([$vid, $ex['id']]);
+                $done[] = ['expert' => $ex['name'], 'removed' => true];
+                continue;
+            }
+            $pdo->prepare("INSERT INTO cellar_expert_ratings (vintage_id, expert_id, score, score_text, note, added_by) VALUES (?, ?, ?, ?, ?, ?)
+                           ON DUPLICATE KEY UPDATE score = VALUES(score), score_text = VALUES(score_text), note = VALUES(note), added_by = VALUES(added_by)")
+                ->execute([$vid, $ex['id'], $p['score'], $p['text'], $p['note'], $uid]);
+            $done[] = mcp_compact(['expert' => $ex['name'], 'score' => $p['text'] ?? $p['score'], 'scale' => (int)$ex['scale']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return $created ? ['saved' => $done, 'new_experts' => $created] : $done;
+}
+
+function mcp_list_experts($pdo, $a, $whisky) {
+    $where = ['1']; $params = [];
+    $for = $whisky ? ($a['for'] ?? null) : 'wine';
+    if (in_array($for, ['wine', 'whisky'], true)) { $where[] = "e.applies_to IN (?, 'both')"; $params[] = $for; }
+    foreach (mcp_words($a['query'] ?? '') as $w) { $where[] = "CONCAT_WS(' ', e.name, e.publication) LIKE ?"; $params[] = "%$w%"; }
+    $s = $pdo->prepare("SELECT e.id, e.name, e.scale, e.publication, e.applies_to, COUNT(r.id) AS scores
+                        FROM cellar_experts e LEFT JOIN cellar_expert_ratings r ON r.expert_id = e.id
+                        WHERE " . implode(' AND ', $where) . " GROUP BY e.id ORDER BY scores DESC, e.name");
+    $s->execute($params);
+    return array_map(fn($e) => mcp_compact(['expert_id' => (int)$e['id'], 'name' => $e['name'], 'scale' => (int)$e['scale'],
+        'publication' => $e['publication'], 'for' => $e['applies_to'] === 'both' ? null : $e['applies_to'], 'scores' => (int)$e['scores']]),
+        $s->fetchAll());
+}
