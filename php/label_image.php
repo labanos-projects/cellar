@@ -8,8 +8,9 @@
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/gemini_lib.php';
 require_once __DIR__ . '/label_lib.php';
-require_user($pdo);
+$user = require_user($pdo);
 if (method() !== 'POST') fail(405, 'Method not allowed');
+require_ai_consent($pdo, $user);
 @set_time_limit(120);
 $started = microtime(true);
 

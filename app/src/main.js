@@ -1,7 +1,9 @@
 import '@fontsource-variable/source-serif-4';
 import './styles.css';
 import { h, mount, go } from './dom.js';
-import { session, setUnauthorizedHandler } from './api.js';
+import { session, setUnauthorizedHandler, setConsentHandler } from './api.js';
+import { askAiConsent, ensureAiConsent } from './consent.js';
+import { accountView } from './views/account.js';
 import { loginView } from './views/login.js';
 import { cellarView } from './views/cellar.js';
 import { vintageView } from './views/vintage.js';
@@ -36,6 +38,7 @@ const routes = [
   [/^\/friends$/, friendsView, 'more'],
   [/^\/friend$/, friendAcceptView, 'more'],   // #/friend?t=… (invite link; the view reads t itself)
   [/^\/assistants$/, assistantsView, 'more'],
+  [/^\/account$/, accountView, 'more'],
   [/^\/insights$/, insightsView, 'cellar'],
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
@@ -62,6 +65,7 @@ const icon = (d) => {
 const app = document.getElementById('app');
 
 setUnauthorizedHandler(() => { session.clear(); render(); });
+setConsentHandler(askAiConsent);
 
 // Pages that work with or without a session (the approve link opens on Peter's
 // phone while he is logged in). '#/confirm?t=…' → view(root, { t }).
@@ -117,7 +121,7 @@ function render() {
   const nav = h('nav', { class: 'tabs with-mic', 'aria-label': 'Main' },
     tabLink(TABS[0]),
     h('button', { type: 'button', class: 'tab tab-btn', 'aria-label': 'Voice: add, drink or find',
-      onclick: () => openAssistant({ onChange: render }) }, icon(MIC), h('span', {}, 'Voice')),
+      onclick: async () => { if (await ensureAiConsent()) openAssistant({ onChange: render }); } }, icon(MIC), h('span', {}, 'Voice')),
     h('div', { class: 'tab-mic' }, h('a', { href: '#/scan', class: tab === 'add' ? 'active' : '', 'aria-label': 'Scan a label',
       'aria-current': tab === 'add' ? 'page' : false }, icon(CAMERA))),
     TABS.slice(1).map(tabLink));

@@ -1,0 +1,16 @@
+/* AI consent sheet + inline block, Account & privacy screen */
+.sheet .sheet-form { display: grid; gap: 14px; padding: 20px 20px calc(20px + var(--safe-bottom)); overflow-y: auto; max-height: 90dvh; box-sizing: border-box; }
+.consent-text { display: grid; gap: 10px; }
+.consent-text p { margin: 0; line-height: 1.45; }
+.consent-text ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; line-height: 1.4; }
+.consent-block { display: grid; gap: 12px; }
+.consent-block .btn-wide { margin-top: 0; }
+
+.acct .block { display: grid; gap: 10px; }
+.acct .block p { margin: 0; line-height: 1.45; }
+.acct .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.acct .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--slate); }
+.acct .status.on::before { background: #2F6B3E; }
+.acct .danger-zone { border-top: 1px solid var(--rule); padding-top: 18px; margin-top: 30px; }
+.acct .danger-zone ul { margin: 0; padding-left: 1.2em; line-height: 1.5; }
+.login-foot { margin-top: 18px; text-align: center; font-size: .85rem; }

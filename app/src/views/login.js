@@ -1,7 +1,11 @@
 import { h } from '../dom.js';
 import { api, session } from '../api.js';
+import { privacyLink } from '../consent.js';
 
 export function loginView({ onLogin, note = null }) {
+  let deleted = false;
+  try { deleted = sessionStorage.getItem('cellar_deleted') === '1'; sessionStorage.removeItem('cellar_deleted'); } catch {}
+  if (deleted) note = 'Your account has been deleted. Thanks for trying Cellar.';
   const err = h('p', { class: 'form-error', role: 'alert' });
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, inputmode: 'email' });
   const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
@@ -12,7 +16,7 @@ export function loginView({ onLogin, note = null }) {
     err.textContent = ''; btn.disabled = true; btn.textContent = 'Logging in…';
     try {
       const u = await api.login(email.value.trim(), pass.value);
-      session.set({ token: u.token, name: u.name, email: u.email });
+      session.set({ token: u.token, name: u.name, email: u.email, is_admin: !!u.is_admin, features: u.features || [], ai_consent: !!u.ai_consent });
       onLogin();
     } catch (ex) {
       err.textContent = ex.status === 401 ? 'Wrong email or password.' : ex.message;
@@ -31,5 +35,6 @@ export function loginView({ onLogin, note = null }) {
     form,
     h('div', { class: 'login-alt' },
       h('span', {}, 'New here?'),
-      h('a', { class: 'btn btn-wide', href: '#/signup' }, 'Request access')));
+      h('a', { class: 'btn btn-wide', href: '#/signup' }, 'Request access')),
+    h('p', { class: 'login-foot' }, privacyLink()));
 }

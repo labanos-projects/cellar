@@ -25,7 +25,7 @@ export async function refreshFeatures(onChange, { force = false } = {}) {
   const cur = session.get();
   if (!cur?.token) return;
   const before = JSON.stringify([cur.features || null, !!cur.is_admin]);
-  const next = { ...cur, name: me.name, email: me.email, is_admin: !!me.is_admin, features: me.features || [] };
+  const next = { ...cur, name: me.name, email: me.email, is_admin: !!me.is_admin, features: me.features || [], ai_consent: !!me.ai_consent };
   session.set(next);
   if (JSON.stringify([next.features, next.is_admin]) !== before) onChange?.();
 }

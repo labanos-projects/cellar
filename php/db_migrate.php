@@ -381,6 +381,10 @@ function run_migrations($pdo) {
     add_column_if_missing($pdo, 'cellar_vintages', 'edition', "VARCHAR(300) NULL COMMENT 'series / edition, e.g. Springbank Society, Cask Strength' AFTER cask_no");
     add_column_if_missing($pdo, 'cellar_vintages', 'release_key', "VARCHAR(120) NOT NULL DEFAULT '' AFTER edition");
     widen_unique_if_needed($pdo, 'cellar_vintages', 'uniq_vintage', ['wine_id', 'vintage', 'release_key']);
+
+    // When the member said yes to sending label photos, voice recordings and look-ups to Google Gemini
+    // (Apple guideline 5.1.2(i): ask before sharing personal data with a third-party AI). NULL = not (yet).
+    add_column_if_missing($pdo, 'cellar_members', 'ai_consent_at', 'DATETIME NULL');
 }
 
 // Replace a unique key with a wider one, once (when its column list differs). One ALTER, so the

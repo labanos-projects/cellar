@@ -5,6 +5,7 @@
 //   GET    auth.php                  → {id,name,email,is_admin,features} for the bearer token, or 401
 //   POST   auth.php {email,password} → {id,name,email,is_admin,features,token}
 //          features = keys of the feature flags that are on for this user (feature_lib.php)
+//          ai_consent = said yes to sending photos/voice/look-ups to Google Gemini (me.php)
 //          403 {error, reason:'unconfirmed'|'pending'} for a sign-up that isn't through yet
 //   DELETE auth.php (or POST ?_method=DELETE) → logout this session
 require_once __DIR__ . '/lib.php';
@@ -13,6 +14,7 @@ switch (method()) {
     case 'GET':
         $me = require_user($pdo);
         $me['features'] = features_for($pdo, $me);
+        $me['ai_consent'] = ai_consent_on($pdo, (int)$me['id']);
         out($me);
 
     case 'POST':
@@ -42,6 +44,7 @@ switch (method()) {
         $token = create_session($pdo, (int)$u['id']);
         $me = ['id' => (int)$u['id'], 'name' => $u['name'], 'email' => $u['email'], 'is_admin' => (bool)$u['is_admin']];
         $me['features'] = features_for($pdo, $me);
+        $me['ai_consent'] = ai_consent_on($pdo, (int)$me['id']);
         out($me + ['token' => $token]);
 
     case 'DELETE':

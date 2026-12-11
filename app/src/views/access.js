@@ -3,6 +3,7 @@
 // Mailed links only open these pages; nothing happens until a button is tapped,
 // so mail scanners that open links can't confirm or approve anything.
 import { h, mount, go } from '../dom.js';
+import { privacyLink } from '../consent.js';
 import { api, session } from '../api.js';
 
 // Same look as the login screen, with a way back to it.
@@ -51,7 +52,8 @@ export function signupView(root) {
       h('small', { class: 'hint' }, 'At least 8 characters. You’ll use it to log in once you’re approved.')),
     h('label', { class: 'field' }, h('span', {}, 'How do you know Peter? (optional)'), note),
     h('label', { class: 'hp', 'aria-hidden': 'true' }, 'Website', website),
-    err, btn);
+    err, btn,
+    h('p', { class: 'hint' }, 'By asking for access you agree to how Cellar handles your data: ', privacyLink('privacy policy'), '.'));
 
   shell(root, 'Request access', 'Cellar is a small private test. Ask for access and Peter will let you in.', form);
 }

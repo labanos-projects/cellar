@@ -12,6 +12,7 @@ require_once __DIR__ . '/gemini_lib.php';
 $T0 = microtime(true);
 $user = require_user($pdo);
 if (method() !== 'POST') fail(405, 'Method not allowed');
+require_ai_consent($pdo, $user);
 if (!gemini_ready()) {
     fail(503, 'Label scanning isn’t set up yet (missing GEMINI_API_KEY).');
 }

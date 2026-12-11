@@ -99,6 +99,20 @@ Auth:
   [465], `SMTP_SECURE` [ssl|tls|none], `MAIL_FROM` [= SMTP_USER]). Missing → sign-up/forgot answer 503,
   nothing else breaks. Local testing: `/tmp/e2e/smtp_mock.py`-style catcher with `SMTP_SECURE=none`.
 - Every other endpoint calls `require_user($pdo)`; only `account.php` is public.
+- **Delete account** (Apple 5.1.1(v), 2026-12-11): More → **Account & privacy** (`views/account.js`) → password →
+  `POST me.php {action:'delete', password}`. One transaction deletes everything the member owns (bottles + history, notes,
+  own ratings/values, watchlist, places, tastings, friendships + invites sent/addressed, tokens, OAuth grants/codes/log,
+  sign-ups + their mailed links, reset links, scan log, feature overrides, sessions, member row); shared catalogue rows stay
+  with `created_by`/`added_by` → NULL. A cellar-only `users` row (`'!cellar-only'`) is deleted (anonymised if another app's
+  FK blocks it); a **shared login (investtracker) keeps its users row**. The last active admin gets 409. Mails the member +
+  `CELLAR_ADMIN_EMAIL` when mail is set up. **New user-owned tables must be added to the list in me.php.**
+- **AI consent** (Apple 5.1.2(i), third-party AI): `cellar_members.ai_consent_at`. `require_ai_consent($pdo, $user)` (lib.php)
+  → 403 `{reason:'ai_consent'}` in scan.php, voice.php, label_image.php and the live look-ups in prices.php / watchlist check
+  (stored prices still load). `auth.php` returns `ai_consent`. App: `src/consent.js` — the scan screen shows the explanation
+  inline, Voice asks first, and `api.js` turns any `ai_consent` 403 into the consent sheet + one retry. Withdraw under
+  Account & privacy. **Any new Gemini call: start with `require_ai_consent()`** and keep the consent text + privacy.html true.
+- **Privacy policy**: `app/public/privacy.html` → `https://labanos.dk/cellar/app/privacy.html` (also bundled in the iOS app);
+  linked from login, sign-up, the consent sheet and Account & privacy. Update it (and its date) when data handling changes.
 
 ## Fixing mistakes (wine page)
 - **Edit wine** (`views/editwine.js` → `wineSheet`, "About this wine" → Edit): typo fixes to the *shared* catalogue row
@@ -131,7 +145,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php` · `oauth_revoke.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php` · `oauth_revoke.php` · `me.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
