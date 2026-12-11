@@ -1,14 +1,17 @@
 // API client. The base URL is absolute on purpose: inside a Capacitor shell the
 // page origin is capacitor://localhost, so relative URLs would not reach the server.
 // Override at build time with VITE_API_BASE (used for local testing).
+import { saveSession } from './native.js';
+
 const BASE = (import.meta.env.VITE_API_BASE || 'https://labanos.dk/cellar').replace(/\/$/, '');
 const KEY = 'cellar_session';
 export const APP_VERSION = __APP_VERSION__;
 
+// localStorage is what the app reads; in the iOS app saveSession() also keeps a native copy (native.js).
 export const session = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } },
-  set(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} },
-  clear() { try { localStorage.removeItem(KEY); } catch {} },
+  set(s) { const v = JSON.stringify(s); try { localStorage.setItem(KEY, v); } catch {} saveSession(v); },
+  clear() { try { localStorage.removeItem(KEY); } catch {} saveSession(null); },
 };
 
 export class ApiError extends Error {

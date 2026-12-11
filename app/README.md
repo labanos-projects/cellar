@@ -11,37 +11,57 @@ VITE_API_BASE=http://127.0.0.1:8099 npm run dev     # or a local `php -S` API
 npm run build                                       # → dist/
 ```
 
-## Built to be wrapped by Capacitor later
+## Web and iOS app from the same code (Capacitor)
 
-The app is already shaped the way Capacitor wants it, so wrapping it is additive:
+One build, two homes: `vite build` → `dist/` is uploaded to labanos.dk by CI **and** bundled into the iOS app
+(`ios/`, Capacitor 9, Swift Package Manager — no CocoaPods). The web app never loads anything native.
 
-| Requirement                                   | How it's handled here |
-|-----------------------------------------------|-----------------------|
-| Static build in one folder                    | `vite build` → `dist/` (this becomes `webDir`) |
+| What                                          | How it's handled |
+|-----------------------------------------------|------------------|
 | Works from `capacitor://localhost`            | `base: './'` (relative assets), **hash routing** (`#/v/12`) |
-| API reachable from a non-web origin           | Absolute `API_BASE` (`src/api.js`), bearer token (no cookies), API sends `Access-Control-Allow-Origin: *` |
-| Native look on notched phones                 | `viewport-fit=cover` + `env(safe-area-inset-*)`, bottom tab bar |
-| Native-feeling sheets                         | `<dialog>`-based bottom sheets (`src/sheet.js`) |
+| API from a non-web origin                     | Absolute `API_BASE` (`src/api.js`), bearer token (no cookies); CORS checked live from a foreign origin |
+| Native bits, web unchanged                    | `src/native.js`: `isNative`/`platform`; plugins are imported only inside the app |
+| Login survives iOS clearing web storage       | `session.set/clear` also write `@capacitor/preferences`; `startNative()` puts it back |
+| Links to shops / picture sources              | Open in an in-app Safari sheet (`@capacitor/browser`), not inside the app's web view |
+| Feature flags when the app comes back         | `@capacitor/app` `resume` → `refreshFeatures()` (plus `visibilitychange` as on the web) |
+| Startup never hangs                           | `main.js` waits at most 2 s for `startNative()` |
+| Camera, photos, mic                           | `<input capture>` and `getUserMedia` work in WKWebView; permission texts in `ios/App/App/Info.plist` |
+| Region maps                                   | `npm run maps` copies the live maps into `public/maps` (CI still builds them from `tools/maps`) |
+| Version                                       | `package.json` version → `X-App-Version`; keep Xcode's *Version* (`MARKETING_VERSION`) the same |
 
-When it's time:
+### Run it on a Mac
+
+Needs Node 24+ and the latest Xcode from the Mac App Store (open it once to install its components).
 
 ```sh
-npm i @capacitor/core @capacitor/cli @capacitor/ios @capacitor/android
-npx cap init Cellar dk.labanos.cellar --web-dir dist
-npm run build && npx cap add ios && npx cap add android
-npx cap sync && npx cap open ios
+cd app
+npm install
+npm run ios          # maps → vite build → cap sync ios → opens Xcode
 ```
 
-Then swap web APIs for plugins where it helps: `@capacitor/camera` for label photos
-(the web version already uses `<input type="file" capture="environment">`, which opens the camera),
-`@capacitor/preferences` instead of `localStorage` for the session, `@capacitor/haptics`
-for "Drink one". Check CORS once on a device. Both PHP and `.htaccess` currently set
-`Access-Control-Allow-Origin`, which may produce a duplicated header cross-origin.
+In Xcode: pick an iPhone simulator at the top and press ▶. For your own iPhone: plug it in, select **App** in the
+project navigator → *Signing & Capabilities* → *Team* = your Apple ID (or the developer team later), pick the phone
+as run target, press ▶, and allow *Developer Mode* on the phone when asked. With a free Apple ID the install stops
+working after 7 days; with the paid developer account it lasts a year (and TestFlight takes over).
+
+After changing web code: `npm run ios:sync` (rebuild + copy into the app), then ▶ again in Xcode.
+Live reload while developing: `npm run dev -- --host` in one terminal, `npm run ios:dev` in another
+(asks for a simulator/device, then the app loads from your Mac's Vite server and reloads on save;
+the API is still the live one unless `VITE_API_BASE` is set). Run `npm run ios:sync` afterwards to go back to the bundled build.
+
+Local API instead of the live one: `VITE_API_BASE=http://<your-mac-ip>:8099 npm run ios:sync`.
+
+### Not yet (see TODO.md)
+Native camera plugin, universal links (mail links open the website for now), account deletion,
+the AI consent screen, TestFlight/CI, Android.
 
 ## Structure
 
 - `src/main.js` — hash router, tab bar, session-expiry handling
 - `src/api.js` — API client (PUT/DELETE sent as POST `?_method=`, works on any host)
+- `src/native.js` — everything iOS-only (no-op on the web)
+- `ios/` — the Xcode project (commit it; `ios/App/App/public` is generated by `cap sync`)
+- `scripts/fetch-maps.mjs` — `npm run maps`
 - `src/dom.js` — `h()` element builder (text only, never innerHTML), toast, helpers
 - `src/wine.js` — styles, sizes, drinking-window status and the band component
 - `src/sheet.js` — bottom-sheet dialog

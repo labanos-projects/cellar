@@ -1,0 +1,13 @@
+{
+  "appId": "dk.labanos.cellar",
+  "appName": "Cellar",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#E4E7E2",
+    "scheme": "Cellar"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}

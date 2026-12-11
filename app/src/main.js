@@ -21,6 +21,7 @@ import './access.css';
 import { signupView, forgotView, confirmView, approveView, resetView } from './views/access.js';
 import { openAssistant } from './assistant.js';
 import { offerPhoto } from './photolink.js';
+import { startNative } from './native.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
@@ -141,9 +142,14 @@ function render() {
   });
 }
 
-window.addEventListener('hashchange', render);
-render();
+// In the iOS app, native setup (saved login, outside links, resume) runs first; on the web this resolves at once.
+// Never wait more than 2 s for it: a hung plugin must not leave the app blank.
+const nativeReady = startNative({ onResume: () => refreshFeatures(render) }).catch(() => {});
+Promise.race([nativeReady, new Promise((r) => setTimeout(r, 2000))]).finally(() => {
+  window.addEventListener('hashchange', render);
+  render();
 
-// Pick up feature flags switched on since last time: now, and when the app comes back.
-refreshFeatures(render, { force: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshFeatures(render); });
+  // Pick up feature flags switched on since last time: now, and when the app comes back.
+  refreshFeatures(render, { force: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshFeatures(render); });
+});
