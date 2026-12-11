@@ -99,7 +99,9 @@ Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, se
 - [x] Account deletion in the app (Apple 5.1.1(v)) — More → Account & privacy, me.php (2026-12-11)
 - [x] Consent before Gemini (Apple 5.1.2(i)), enforced server-side + privacy policy page (2026-12-11)
 - [ ] Peter: read privacy.html once (it names him as controller, labanos@gmail.com as contact)
-- [ ] Demo account with a sample cellar for App Review
+- [x] Demo account for App Review: labanos+review@gmail.com (users.id 10, cellar-only; Peter has the password) —
+      32 bottles / 15 catalogue wines with own label photos, 4 in history, a note, a rating, a watchlist entry; no AI consent
+      (so the reviewer sees the consent step). Deleting it in the app removes all of it (2026-12-11)
 - [ ] Apple Developer Program → App Store Connect app `dk.labanos.cellar` → TestFlight
 - [ ] CI: GitHub Actions macOS + fastlane → TestFlight on a version tag (App Store Connect API key as org secret)
 - [ ] Android (`@capacitor/android`); Play needs a 12-tester / 14-day closed test for a new personal account
