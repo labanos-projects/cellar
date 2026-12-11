@@ -20,10 +20,21 @@ if (!force && await exists(join(OUT, 'manifest.json'))) {
   process.exit(0);
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// one.com answers 429 to quick bursts: go gently, honour Retry-After, retry a few times.
 async function get(path) {
-  const r = await fetch(`${FROM}/${path}`);
-  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(`${FROM}/${path}`);
+    if (r.ok) return Buffer.from(await r.arrayBuffer());
+    if ((r.status === 429 || r.status >= 500) && attempt < 6) {
+      const wait = Math.min(Number(r.headers.get('retry-after')) * 1000 || 2000 * attempt, 30000);
+      console.log(`maps: ${path} → HTTP ${r.status}, waiting ${Math.round(wait / 1000)} s`);
+      await sleep(wait);
+      continue;
+    }
+    throw new Error(`${path}: HTTP ${r.status}`);
+  }
 }
 
 // Every map file is named by an "svg" field somewhere in the manifest.
@@ -38,15 +49,23 @@ function svgPaths(node, found = new Set()) {
   return found;
 }
 
-const manifestBuf = await get('manifest.json');
-const paths = [...svgPaths(JSON.parse(manifestBuf.toString('utf8')))];
-await mkdir(OUT, { recursive: true });
-let n = 0;
-for (const p of paths) {
-  const buf = await get(p);
-  await mkdir(dirname(join(OUT, p)), { recursive: true });
-  await writeFile(join(OUT, p), buf);
-  n++;
+try {
+  const manifestBuf = await get('manifest.json');
+  const paths = [...svgPaths(JSON.parse(manifestBuf.toString('utf8')))];
+  await mkdir(OUT, { recursive: true });
+  let fetched = 0, kept = 0;
+  for (const p of paths) {
+    const dest = join(OUT, p);
+    if (!force && await exists(dest)) { kept++; continue; }   // resume after an interrupted run
+    const buf = await get(p);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, buf);
+    fetched++;
+    await sleep(150);
+  }
+  await writeFile(join(OUT, 'manifest.json'), manifestBuf);   // last, so a half-done run isn't mistaken for a full one
+  console.log(`maps: ${fetched} downloaded, ${kept} already there, + manifest.json from ${FROM}`);
+} catch (e) {
+  // Don't stop the app build over maps: the app works without them (the map screen just can't load).
+  console.warn(`maps: could not get all maps (${e.message}). Building without them — run \`npm run maps\` again later to finish.`);
 }
-await writeFile(join(OUT, 'manifest.json'), manifestBuf);   // last, so a half-done run isn't mistaken for a full one
-console.log(`maps: ${n} maps + manifest.json from ${FROM}`);
