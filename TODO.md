@@ -96,8 +96,9 @@ Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, se
 - [ ] First run on Peter's Mac: Simulator, then his iPhone (set the signing team once in Xcode)
 - [ ] Phase 2: native camera (`@capacitor/camera`), share sheet for invites, haptics, offline screen
 - [ ] Universal links (apple-app-site-association on labanos.dk) so mail/invite/photo links open the app
-- [ ] Account deletion in the app (Apple 5.1.1(v)): bottles, notes, ratings, tokens, OAuth grants
-- [ ] Consent screen before the first Gemini use (Apple 5.1.2(i), third-party AI) + privacy policy page
+- [x] Account deletion in the app (Apple 5.1.1(v)) — More → Account & privacy, me.php (2026-12-11)
+- [x] Consent before Gemini (Apple 5.1.2(i)), enforced server-side + privacy policy page (2026-12-11)
+- [ ] Peter: read privacy.html once (it names him as controller, labanos@gmail.com as contact)
 - [ ] Demo account with a sample cellar for App Review
 - [ ] Apple Developer Program → App Store Connect app `dk.labanos.cellar` → TestFlight
 - [ ] CI: GitHub Actions macOS + fastlane → TestFlight on a version tag (App Store Connect API key as org secret)

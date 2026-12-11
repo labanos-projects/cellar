@@ -124,6 +124,7 @@ function check_entry($pdo, $uid, $id, $force) {
     $found = ['offers' => [], 'notes' => ''];
     // A one-vintage entry that was already looked up today (e.g. on the wine page) reuses that check.
     if ($force || $any || !$todayAlready) {
+        require_ai_consent($pdo, $user);
         $w = ['producer' => $e['producer'], 'name' => $e['name'], 'appellation' => $e['appellation'],
               'region' => $e['region'], 'country' => $e['country']];
         $found = find_offers($w, $any ? null : (int)$e['vintage'], $size);

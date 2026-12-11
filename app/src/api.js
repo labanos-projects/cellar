@@ -22,7 +22,12 @@ export class ApiError extends Error {
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
-async function call(method, path, { query, body } = {}) {
+// Gemini endpoints answer 403 {reason:'ai_consent'} until the member said yes (consent.js sets this):
+// the handler asks, and when the answer is yes the request is sent once more.
+let onNeedsConsent = null;
+export function setConsentHandler(fn) { onNeedsConsent = fn; }
+
+async function call(method, path, { query, body } = {}, retried = false) {
   const url = new URL(`${BASE}/${path}`);
   for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   // PUT/DELETE travel as POST + _method, which works on every shared host.
@@ -42,6 +47,10 @@ async function call(method, path, { query, body } = {}) {
   try { data = await res.json(); } catch {}
   if (!res.ok) {
     if (res.status === 401 && path !== 'auth.php' && path !== 'account.php') onUnauthorized();
+    if (res.status === 403 && data?.reason === 'ai_consent' && onNeedsConsent && !retried) {
+      if (await onNeedsConsent()) return call(method, path, { query, body }, true);
+      throw new ApiError(403, 'That needs Google Gemini, which you haven’t allowed. You can allow it under More → Account & privacy.', data);
+    }
     throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data);
   }
   return data;
@@ -51,6 +60,11 @@ export const api = {
   login: (email, password) => call('POST', 'auth.php', { body: { email, password } }),
   me: () => call('GET', 'auth.php'),
   logout: () => call('DELETE', 'auth.php'),
+
+  // Own account (me.php): AI consent, account info and deleting the account.
+  account: () => call('GET', 'me.php'),
+  setAiConsent: (consent) => call('POST', 'me.php', { body: { action: 'ai_consent', consent } }),
+  deleteAccount: (password) => call('POST', 'me.php', { body: { action: 'delete', password } }),
 
   // Sign-up, approval and password reset (account.php — no session needed).
   signup: (b) => call('POST', 'account.php', { body: { action: 'signup', ...b } }),

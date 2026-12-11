@@ -91,6 +91,21 @@ function require_user($pdo) {
     return $u;
 }
 
+// AI consent: label photos, voice recordings and look-up text go to Google Gemini only after the member
+// said yes (me.php action=ai_consent). Endpoints that call Gemini start with require_ai_consent().
+function ai_consent_on($pdo, $user_id) {
+    try {
+        $q = $pdo->prepare("SELECT ai_consent_at IS NOT NULL FROM cellar_members WHERE user_id = ?");
+        $q->execute([$user_id]);
+        return (bool)$q->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+
+function require_ai_consent($pdo, $user) {
+    if (ai_consent_on($pdo, (int)$user['id'])) return;
+    out(['error' => 'Cellar needs your OK before it sends anything to Google Gemini.', 'reason' => 'ai_consent'], 403);
+}
+
 function create_session($pdo, $user_id) {
     $token = bin2hex(random_bytes(32));
     $pdo->prepare("INSERT INTO cellar_sessions (token_hash, user_id, expires_at)

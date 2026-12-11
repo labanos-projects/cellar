@@ -35,6 +35,7 @@ if (empty($d['force'])) {
     if ((int)$c->fetchColumn() > 0) out(price_report($pdo, $vid, $size, $uid, ['cached' => true]));
 }
 @set_time_limit(100);
+require_ai_consent($pdo, $user);   // only the live look-up goes to Gemini; stored prices don't
 
 $found = find_offers(is_spirit($v) ? $v : ['producer' => $v['producer'], 'name' => $v['name'], 'appellation' => $v['appellation'],
                      'region' => $v['region'], 'country' => $v['country']], (int)$v['vintage'], $size);

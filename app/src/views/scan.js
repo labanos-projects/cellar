@@ -7,6 +7,7 @@ import { releaseFields } from './release.js';
 import '../whisky.css';
 import { shrinkPhoto } from '../photo.js';
 import { watchSheet } from '../watch.js';
+import { hasAiConsent, aiConsentBlock } from '../consent.js';
 
 // Scan mode: photo → Gemini reads the label → confirm → saved → next bottle.
 // Built for entering a whole cellar in one go: the currency sticks
@@ -393,7 +394,9 @@ export async function scanView(root) {
   }
 
   mount(root, header(), body, camera, library);
-  if (byText) readText(byText); else idle();
+  const start = () => { if (byText) readText(byText); else idle(); };
+  // Photos and look-ups go to Google Gemini: ask first (the server checks too).
+  if (hasAiConsent()) start(); else mount(body, aiConsentBlock(start));
 }
 
 // A picture on someone else's site: loaded from there, no referrer sent, quietly hidden if it breaks.

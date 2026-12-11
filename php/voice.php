@@ -16,6 +16,7 @@ require_once __DIR__ . '/gemini_lib.php';
 $user = require_user($pdo);
 $uid = (int)$user['id'];
 if (method() !== 'POST') fail(405, 'Method not allowed');
+require_ai_consent($pdo, $user);
 if (!gemini_ready()) fail(503, 'Voice commands aren’t set up yet (missing GEMINI_API_KEY).');
 $in = body();
 $text = trim(preg_replace('/\s+/u', ' ', (string)($in['text'] ?? '')));
