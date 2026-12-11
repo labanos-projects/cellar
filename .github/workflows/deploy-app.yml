@@ -25,7 +25,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       # Region maps (app/public/maps) are generated from tools/maps (regions.py, regions_world.py) — not committed.
       - uses: actions/setup-python@v5

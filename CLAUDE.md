@@ -16,6 +16,12 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   Live at `https://labanos.dk/cellar/app/` (`labanos.dk/cellar/` redirects there), deployed by
   `.github/workflows/deploy-app.yml` (build → SFTP → smoke test). No UI framework; keep it that
   way unless we agree otherwise. Text goes in via `h()` (never innerHTML).
+- **iOS app (hybrid, 2026-12-11):** the same build is wrapped by **Capacitor 9** in `app/ios/` (SPM, bundle id
+  `dk.labanos.cellar`, iPhone only, portrait). The **web app must keep working unchanged**: anything native goes in
+  `app/src/native.js` (`isNative`, `platform`, `startNative()`; plugins imported only when native). Today: session mirrored
+  to `@capacitor/preferences`, outside links → `@capacitor/browser`, `resume` → refresh flags. `npm run ios` on Peter's Mac
+  (maps from the live site via `npm run maps`). Permission texts in `ios/App/App/Info.plist`. Keep `MARKETING_VERSION` =
+  `app/package.json` version. Capacitor CLI needs Node 24 (CI uses 24). Road to TestFlight: TODO.md.
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching

@@ -1,6 +1,7 @@
 import { h, mount } from '../dom.js';
 import { api, session, APP_VERSION } from '../api.js';
 import { isAdmin, has } from '../features.js';
+import { isNative, platform } from '../native.js';
 
 // "More" tab: the screens you don't need every day, plus the account.
 const ITEMS = [
@@ -21,7 +22,7 @@ export function moreView(root) {
       h('a', { class: 'menu-item', href }, h('span', { class: 'menu-text' }, h('span', { class: 'place-name' }, label), h('small', {}, sub)),
         h('span', { class: 'menu-go', 'aria-hidden': 'true' }, '›'))))),
     h('section', { class: 'block account' },
-      h('p', { class: 'hint' }, `Logged in as ${session.get()?.email || ''}`, h('br'), `App version ${APP_VERSION}`),
+      h('p', { class: 'hint' }, `Logged in as ${session.get()?.email || ''}`, h('br'), `App version ${APP_VERSION}${isNative ? ` · ${platform === 'ios' ? 'iOS' : 'Android'} app` : ''}`),
       h('button', { class: 'btn btn-ghost', onclick: logout }, 'Log out')));
 }
 

@@ -36,7 +36,7 @@
 - [x] Voice assistant (tab-bar mic): add / drink / move / find with a review card per action
 - [ ] Voice: take magnums/halves into account when taking out (removal assumes 75 cl)
 - [x] Voice records audio and Gemini listens with the cellar as context (no browser speech-to-text)
-- [ ] Capacitor: add NSMicrophoneUsageDescription / RECORD_AUDIO permission for the mic
+- [x] Capacitor: NSMicrophoneUsageDescription for the mic (iOS; RECORD_AUDIO when Android is added)
 - [x] Label pictures for searched wines: linked from producer/shop pages, own photo replaces it
 - [ ] Before App Store: don't show linked pictures to other users (own photos / media kits only)
 - [ ] Back-label scan (grapes, ABV) / several bottles in one photo
@@ -88,11 +88,20 @@
 - [ ] Maybe: whisky maps for Ireland, Japan, USA (Kentucky)
 - [ ] Maybe: third level (Langhe → Barolo / Barbaresco villages, Côte de Nuits → villages)
 
-## Capacitor (App Store / Play) — when ready
-- [ ] `npx cap init` + iOS/Android projects (see app/README.md)
-- [ ] Camera plugin for label photos, Preferences plugin for the session
-- [ ] Verify CORS from `capacitor://localhost` (possible duplicate Allow-Origin header from PHP + .htaccess)
-- [ ] Real app icons / splash
+## iOS app (Capacitor) — TestFlight first, Android later
+Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, see app/README.md).
+- [x] Phase 1: Capacitor 9 + iOS project (SPM), permission texts, icon/splash, `src/native.js`
+      (session in Preferences, outside links in an in-app browser, resume), `npm run ios`, maps via `npm run maps`
+- [x] CORS from a foreign origin checked live 2026-12-11 (GET, POST + preflight OK) — no duplicate-header problem
+- [ ] First run on Peter's Mac: Simulator, then his iPhone (set the signing team once in Xcode)
+- [ ] Phase 2: native camera (`@capacitor/camera`), share sheet for invites, haptics, offline screen
+- [ ] Universal links (apple-app-site-association on labanos.dk) so mail/invite/photo links open the app
+- [ ] Account deletion in the app (Apple 5.1.1(v)): bottles, notes, ratings, tokens, OAuth grants
+- [ ] Consent screen before the first Gemini use (Apple 5.1.2(i), third-party AI) + privacy policy page
+- [ ] Demo account with a sample cellar for App Review
+- [ ] Apple Developer Program → App Store Connect app `dk.labanos.cellar` → TestFlight
+- [ ] CI: GitHub Actions macOS + fastlane → TestFlight on a version tag (App Store Connect API key as org secret)
+- [ ] Android (`@capacitor/android`); Play needs a 12-tester / 14-day closed test for a new personal account
 
 ## Later
 - [ ] tastings.php endpoint
