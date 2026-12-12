@@ -102,8 +102,10 @@ Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, se
 - [x] Demo account for App Review: labanos+review@gmail.com (users.id 10, cellar-only; Peter has the password) —
       32 bottles / 15 catalogue wines with own label photos, 4 in history, a note, a rating, a watchlist entry; no AI consent
       (so the reviewer sees the consent step). Deleting it in the app removes all of it (2026-12-11)
-- [ ] Apple Developer Program → App Store Connect app `dk.labanos.cellar` → TestFlight
-- [ ] CI: GitHub Actions macOS + fastlane → TestFlight on a version tag (App Store Connect API key as org secret)
+- [x] Apple Developer Program (Peter, individual, approved 2026-12-12)
+- [ ] App Store Connect: create the app (bundle id `dk.labanos.cellar`) and the API key → secrets (see ios-testflight.yml)
+- [ ] First TestFlight build (Actions → "iOS build → TestFlight"), Beta App Review info, public link for friends
+- [x] CI: `.github/workflows/ios-testflight.yml` (macos-26, cloud signing with the API key, no certificates in the repo; manual run or tag `ios-v*`)
 - [ ] Android (`@capacitor/android`); Play needs a 12-tester / 14-day closed test for a new personal account
 
 ## Later

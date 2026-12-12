@@ -1,0 +1,137 @@
+name: iOS build → TestFlight
+
+# Builds the same web bundle as deploy-app.yml, wraps it with Capacitor, signs it in the cloud with the
+# App Store Connect API key (automatic signing, no certificates in the repo) and uploads it to TestFlight.
+#
+# Run it: Actions → "iOS build → TestFlight" → Run workflow, or push a tag like `ios-v0.3.0`.
+#
+# Needs (org- or repo-level):
+#   variable APPLE_TEAM_ID   – the 10-character Team ID (developer.apple.com → Account → Membership details)
+#   secret   ASC_KEY_ID      – App Store Connect API key id
+#   secret   ASC_ISSUER_ID   – its issuer id
+#   secret   ASC_KEY_P8      – the whole contents of the downloaded AuthKey_XXXX.p8 file
+#
+# Version = app/package.json version (shown in TestFlight); build number = run number + 100, so it always
+# goes up and never clashes with builds uploaded by hand from Xcode.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['ios-v*']
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+        shell: bash   # = bash -eo pipefail, so a failing xcodebuild | tail still fails the step
+    env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      HAS_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check settings
+        run: |
+          missing=""
+          [ -n "$TEAM_ID" ]       || missing="$missing APPLE_TEAM_ID(variable)"
+          [ -n "$ASC_KEY_ID" ]    || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ "$HAS_P8" = "true" ]  || missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then echo "::error::Missing:$missing — see the comment at the top of ios-testflight.yml"; exit 1; fi
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Same region maps as the website (deploy-app.yml): generated from tools/maps, not committed.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Cache map source data
+        uses: actions/cache@v4
+        with:
+          path: tools/maps/.data
+          key: map-data-${{ hashFiles('tools/maps/fetch.py', 'tools/maps/whisky.py', 'tools/maps/world.py') }}
+
+      - name: Build region maps
+        run: |
+          pip install --quiet shapely==2.2.0
+          npm install --global --no-audit --no-fund mapshaper@0.8.17
+          python3 ../tools/maps/fetch.py
+          python3 ../tools/maps/build.py
+          python3 ../tools/maps/world.py
+          python3 ../tools/maps/whisky.py
+
+      - name: Build web bundle and copy it into the iOS project
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npx cap sync ios
+
+      - name: Version and build number
+        id: ver
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "build=$(( GITHUB_RUN_NUMBER + 100 ))" >> "$GITHUB_OUTPUT"
+
+      - name: API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Archive (signed in the cloud)
+        run: |
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Cellar.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="${{ steps.ver.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
+            | tail -n 40
+
+      - name: Upload to App Store Connect (TestFlight)
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Cellar.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "::notice::Uploaded Cellar ${{ steps.ver.outputs.version }} (${{ steps.ver.outputs.build }}). It shows in TestFlight after Apple's processing, usually 5–30 minutes."
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

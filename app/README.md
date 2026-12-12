@@ -51,6 +51,13 @@ the API is still the live one unless `VITE_API_BASE` is set). Run `npm run ios:s
 
 Local API instead of the live one: `VITE_API_BASE=http://<your-mac-ip>:8099 npm run ios:sync`.
 
+### TestFlight
+
+`.github/workflows/ios-testflight.yml` builds and uploads: **Actions → "iOS build → TestFlight" → Run workflow**
+(or push a tag `ios-v<version>`). Same web bundle and maps as the website, signed in the cloud with the App Store
+Connect API key — no certificates or profiles in the repo. Version = `package.json` version; build number = run number + 100.
+The build shows up in App Store Connect → TestFlight after Apple's processing (5–30 min).
+
 ### Not yet (see TODO.md)
 Native camera plugin, universal links (mail links open the website for now), account deletion,
 the AI consent screen, TestFlight/CI, Android.
