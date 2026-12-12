@@ -22,6 +22,8 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   to `@capacitor/preferences`, outside links → `@capacitor/browser`, `resume` → refresh flags. `npm run ios` on Peter's Mac
   (maps from the live site via `npm run maps`). Permission texts in `ios/App/App/Info.plist`. Keep `MARKETING_VERSION` =
   `app/package.json` version. Capacitor CLI needs Node 24 (CI uses 24). Road to TestFlight: TODO.md.
+  **TestFlight builds**: `.github/workflows/ios-testflight.yml` (manual run or tag `ios-v*`; var `APPLE_TEAM_ID`, secrets
+  `ASC_KEY_ID`/`ASC_ISSUER_ID`/`ASC_KEY_P8`; build number = run number + 100). Bump `package.json` version for each release.
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
