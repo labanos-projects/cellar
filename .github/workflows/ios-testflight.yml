@@ -6,7 +6,7 @@ name: iOS build → TestFlight
 # Run it: Actions → "iOS build → TestFlight" → Run workflow, or push a tag like `ios-v0.3.0`.
 #
 # Needs (org- or repo-level):
-#   variable APPLE_TEAM_ID   – the 10-character Team ID (developer.apple.com → Account → Membership details)
+#   APPLE_TEAM_ID (variable or secret) – the 10-character Team ID (developer.apple.com → Account → Membership details)
 #   secret   ASC_KEY_ID      – App Store Connect API key id
 #   secret   ASC_ISSUER_ID   – its issuer id
 #   secret   ASC_KEY_P8      – the whole contents of the downloaded AuthKey_XXXX.p8 file
@@ -32,7 +32,7 @@ jobs:
         working-directory: app
         shell: bash   # = bash -eo pipefail, so a failing xcodebuild | tail still fails the step
     env:
-      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID }}   # either works
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       HAS_P8: ${{ secrets.ASC_KEY_P8 != '' }}
@@ -43,7 +43,7 @@ jobs:
       - name: Check settings
         run: |
           missing=""
-          [ -n "$TEAM_ID" ]       || missing="$missing APPLE_TEAM_ID(variable)"
+          [ -n "$TEAM_ID" ]       || missing="$missing APPLE_TEAM_ID"
           [ -n "$ASC_KEY_ID" ]    || missing="$missing ASC_KEY_ID"
           [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
           [ "$HAS_P8" = "true" ]  || missing="$missing ASC_KEY_P8"
