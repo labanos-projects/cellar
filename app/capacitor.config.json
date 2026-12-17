@@ -8,6 +8,15 @@
     "scheme": "Cellar"
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": false }
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "SystemBars": {
+      "style": "LIGHT",
+      "initialViewportFitValueHint": "cover"
+    }
+  },
+  "android": {
+    "backgroundColor": "#E4E7E2"
   }
 }

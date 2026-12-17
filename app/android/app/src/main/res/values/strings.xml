@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cellar</string>
+    <string name="title_activity_main">Cellar</string>
+    <string name="package_name">dk.labanos.cellar</string>
+    <string name="custom_url_scheme">dk.labanos.cellar</string>
+</resources>
