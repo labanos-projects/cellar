@@ -24,6 +24,14 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   `app/package.json` version. Capacitor CLI needs Node 24 (CI uses 24). Road to TestFlight: TODO.md.
   **TestFlight builds**: `.github/workflows/ios-testflight.yml` (manual run or tag `ios-v*`; var `APPLE_TEAM_ID`, secrets
   `ASC_KEY_ID`/`ASC_ISSUER_ID`/`ASC_KEY_P8`; build number = run number + 100). Bump `package.json` version for each release.
+- **Android app (2026-12-17):** same build wrapped in `app/android/` (Capacitor 9, application id `dk.labanos.cellar`,
+  portrait, minSdk 26 / target 37). Camera, mic permissions in `AndroidManifest.xml` (asked at first use by the web view);
+  versionName read from `app/package.json`, versionCode from `ANDROID_VERSION_CODE` (CI: run number + 100). `SystemBars`
+  style LIGHT (dark icons on our light background) in capacitor.config.json. Icons/splash generated from the iOS assets.
+  `npm run android` (Android Studio). **Play builds**: `.github/workflows/android-play.yml` (manual run or tag `android-v*`;
+  secrets `ANDROID_KEYSTORE_BASE64` + `ANDROID_KEYSTORE_PASSWORD`, alias `upload`; optional `PLAY_SERVICE_ACCOUNT_JSON` uploads
+  to the internal track, otherwise download the .aab from the run). PRs touching `app/android/` get an unsigned build check.
+  Google needs a web page for account deletion: `app/public/delete-account.html` → `https://labanos.dk/cellar/app/delete-account.html`.
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching

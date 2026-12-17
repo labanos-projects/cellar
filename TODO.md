@@ -109,7 +109,12 @@ Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, se
 - [ ] Before **April 2027**: build with Xcode 27 / iOS 27 SDK (Apple's warning on upload) — pick Xcode 27 on the macos-26
       runner (`sudo xcode-select -s /Applications/Xcode_27*.app`) or a newer runner image, and check Capacitor supports it
 - [x] CI: `.github/workflows/ios-testflight.yml` (macos-26, cloud signing with the API key, no certificates in the repo; manual run or tag `ios-v*`)
-- [ ] Android (`@capacitor/android`); Play needs a 12-tester / 14-day closed test for a new personal account
+- [x] Android project (`app/android/`, Capacitor 9), icons/splash, permissions, CI → signed .aab (2026-12-17)
+- [x] Account-deletion web page for Google (`delete-account.html`)
+- [ ] Peter: Play Console account + identity check, app, upload key secrets, first .aab uploaded by hand to Internal testing
+- [ ] First run on a real Android phone (camera, mic, back button, status bar, login kept after restart)
+- [ ] Optional: service account (`PLAY_SERVICE_ACCOUNT_JSON`) so CI uploads to the internal track itself
+- [ ] Before a public Play release: closed test with ≥12 testers opted in for 14 days in a row (new personal account rule)
 
 ## Later
 - [ ] tastings.php endpoint

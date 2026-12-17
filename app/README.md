@@ -74,3 +74,37 @@ the AI consent screen, TestFlight/CI, Android.
 - `src/sheet.js` — bottom-sheet dialog
 - `src/photo.js` — shrinks camera photos on the device before upload (EXIF-orientation safe)
 - `src/views/` — `login`, `cellar` (list), `vintage` (detail), `add`, `scan`, `history`
+
+## Android
+
+`android/` is the same build wrapped for Android (Capacitor 9, Gradle). Needs Node 24+ and Android Studio
+(it brings its own JDK and the Android SDK).
+
+```sh
+cd app
+npm install
+npm run android      # maps → vite build → cap sync android → opens Android Studio
+```
+
+In Android Studio: wait for the Gradle sync, pick an emulator (Device Manager → create a Pixel) or a phone with USB
+debugging, and press ▶. After changing web code: `npm run android:sync`, then ▶ again.
+
+### Google Play
+
+`.github/workflows/android-play.yml` builds a signed `.aab`: **Actions → "Android build → Google Play" → Run workflow**
+(or push a tag `android-v<version>`). Signed with the upload key from the `ANDROID_KEYSTORE_*` secrets; Google re-signs it
+(Play App Signing). Without `PLAY_SERVICE_ACCOUNT_JSON` you download the `.aab` from the run's Artifacts and upload it in
+Play Console → *Test and release* → *Internal testing*; with it the workflow uploads to the internal track itself.
+Version name = `package.json` version; version code = run number + 100.
+
+Make the upload key once (on a Mac with Android Studio installed), keep `cellar-upload.jks` and the password somewhere safe:
+
+```sh
+KT="/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool"
+PASS=$(openssl rand -base64 24 | tr -d '/+=')
+"$KT" -genkeypair -storetype PKCS12 -keystore cellar-upload.jks -alias upload -keyalg RSA -keysize 4096 \
+  -validity 10000 -storepass "$PASS" -dname "CN=Cellar, O=labanos.dk, C=DK"
+echo "$PASS" | pbcopy                     # → secret ANDROID_KEYSTORE_PASSWORD
+base64 -i cellar-upload.jks | pbcopy      # → secret ANDROID_KEYSTORE_BASE64
+```
+

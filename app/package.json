@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.3.0",
   "type": "module",
-  "description": "Cellar tracker frontend — plain JS + Vite; the same build runs on the web and in the iOS app (Capacitor)",
+  "description": "Cellar tracker frontend — plain JS + Vite; the same build runs on the web and in the iOS and Android apps (Capacitor)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,9 +11,12 @@
     "maps": "node scripts/fetch-maps.mjs",
     "ios": "npm run maps && vite build && cap sync ios && cap open ios",
     "ios:sync": "npm run maps && vite build && cap sync ios",
+    "android": "npm run maps && vite build && cap sync android && cap open android",
+    "android:sync": "npm run maps && vite build && cap sync android",
     "ios:dev": "cap run ios --url http://$(ipconfig getifaddr en0 || ipconfig getifaddr en1):5173"
   },
   "dependencies": {
+    "@capacitor/android": "9.1.1",
     "@capacitor/app": "9.0.2",
     "@capacitor/browser": "9.0.2",
     "@capacitor/core": "9.1.1",
