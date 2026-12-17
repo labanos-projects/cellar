@@ -135,6 +135,21 @@ Auth:
   note (appended if the target has one) and rating (kept if the target is already rated). Spirits keep their release fields.
   Catalogue rows are left alone, so other users are unaffected; orphans can be swept later (TODO).
 
+## Languages (flag `language`, 2026-12-18)
+- App text is **English in the code and English is the key**: `t('Save')`, `t('Logged in as {email}', { email })`,
+  `tn(n, '{n} bottle', '{n} bottles')` from `app/src/i18n.js`. Danish lives in `app/src/i18n/da.js` (key → Danish, grouped by
+  screen). A missing key shows in English, so nothing breaks — but **add the Danish for every new string in the same change**.
+  Call `t()` when drawing, never at module level (keep constant lists in English and translate where they're shown; `wine.js`
+  rebuilds `STYLES`/`SIZES`/`SPIRIT_SIZES` via `onLangChange`). Dates/numbers: `locale()` (da-DK / en-GB). Money stays da-DK.
+- Which language: `cellar_members.language` ('da' | 'en' | NULL = automatic) set under **More → Language** (`me.php
+  {action:'language'}`), returned by `auth.php`; automatic = first of `navigator.languages` we have, else English. Flag off → English.
+  Logged out (login, sign-up …) → the language last used on that device (`localStorage.cellar_lang`), else English.
+  `render()` calls `refreshLang()`, so a login, a flag change or a new choice redraws in the new language.
+- Server messages stay English; `api.js` passes `data.error` through `t()`, so common ones have Danish in da.js ("server" group).
+  Watchlist flag texts are matched and translated in `views/watchlist.js`. Not translated yet: mails, Gemini's own sentences,
+  region names on the maps (country names are). iOS: `CFBundleLocalizations` [en, da] in Info.plist, otherwise the web view
+  always reports English.
+
 ## Feature flags
 - New things ship **dark** and are switched on per user, for admins, or for everyone — so testers don't see
   half-built work (`whisky` and `mcp` are the live flags; `insights`, `notes`, `ratings` were retired 2026-12-01; `region_maps`, `friends`, `value` on 2026-12-09 — those three are in `RETIRED_FEATURES`, always on, and their leftover checks in the code can be dropped when that code is touched). `php/feature_lib.php` has the list (`FEATURES`, key → description);

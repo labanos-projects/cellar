@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { sheet } from './sheet.js';
 import { money } from './wine.js';
 import './value.css';
+import { t, tn } from './i18n.js';
 
 // Cellar value (flag 'value'): how each value was reached, in words people use.
 export const METHOD = {
@@ -27,24 +28,24 @@ export function range(low, high) {
 }
 
 // "Value" summary for Insights: total, range, how much of it rests on what.
-export function valueCard(t) {
-  if (!t || !t.bottles) return null;
-  const unvalued = t.bottles - t.valued;
-  const parts = METHOD_ORDER.filter((m) => t.by_method?.[m]).map((m) => ({ m, ...t.by_method[m] }));
-  const pct = (v) => (t.value ? Math.round((v / t.value) * 100) : 0);
-  return h('section', { class: 'val-card', 'aria-label': 'Estimated value' },
-    h('small', {}, 'Estimated value'),
-    h('strong', { class: 'val-hero' }, t.valued ? `≈ ${kr(t.value)}` : '—'),
-    h('small', {}, [range(t.low, t.high) && `range ${range(t.low, t.high)}`,
-      unvalued ? `${t.valued} of ${t.bottles} bottles valued` : `all ${t.bottles} bottles valued`].filter(Boolean).join(' · ')),
+export function valueCard(tot) {
+  if (!tot || !tot.bottles) return null;
+  const unvalued = tot.bottles - tot.valued;
+  const parts = METHOD_ORDER.filter((m) => tot.by_method?.[m]).map((m) => ({ m, ...tot.by_method[m] }));
+  const pct = (v) => (tot.value ? Math.round((v / tot.value) * 100) : 0);
+  return h('section', { class: 'val-card', 'aria-label': t('Estimated value') },
+    h('small', {}, t('Estimated value')),
+    h('strong', { class: 'val-hero' }, tot.valued ? `≈ ${kr(tot.value)}` : '—'),
+    h('small', {}, [range(tot.low, tot.high) && t('range {range}', { range: range(tot.low, tot.high) }),
+      unvalued ? t('{n} of {total} bottles valued', { n: tot.valued, total: tot.bottles }) : tn(tot.bottles, 'the bottle is valued', 'all {n} bottles valued')].filter(Boolean).join(' · ')),
     // What the total rests on: folded away by default, one tap to open.
     parts.length ? h('details', { class: 'val-more' },
-      h('summary', {}, 'What it rests on'),
+      h('summary', {}, t('What it rests on')),
       h('ul', { class: 'val-parts' }, parts.map((p) => h('li', {},
-        h('span', {}, METHOD[p.m]),
+        h('span', {}, t(METHOD[p.m])),
         h('span', { class: 'val-pct' }, `${pct(p.value)}%`),
-        h('small', {}, `${p.bottles} bottle${p.bottles === 1 ? '' : 's'}`))))) : null,
-    unvalued ? h('p', { class: 'hint' }, `${unvalued} bottle${unvalued === 1 ? ' has' : 's have'} no shop price or estimate yet and ${unvalued === 1 ? 'isn’t' : 'aren’t'} counted.`) : null);
+        h('small', {}, tn(p.bottles, '{n} bottle', '{n} bottles')))))) : null,
+    unvalued ? h('p', { class: 'hint' }, tn(unvalued, '{n} bottle has no shop price or estimate yet and isn’t counted.', '{n} bottles have no shop price or estimate yet and aren’t counted.')) : null);
 }
 
 // One line on the wine page, under the price block: "Value ≈ 450 kr (310–525 kr) · Fair estimate".
@@ -54,22 +55,22 @@ export function valueLine(r, onEdit) {
   const v = r?.value;
   const mine = v?.method === 'mine';
   const shared = mine ? v.shared : v;
-  const edit = onEdit ? h('button', { type: 'button', class: 'link val-edit', onclick: onEdit }, mine ? 'Edit' : 'Set your value') : null;
-  if (!v) return edit ? h('div', { class: 'val-line' }, h('p', {}, h('span', { class: 'val-range' }, 'No value yet '), edit)) : null;
+  const edit = onEdit ? h('button', { type: 'button', class: 'link val-edit', onclick: onEdit }, mine ? t('Edit') : t('Set your value')) : null;
+  if (!v) return edit ? h('div', { class: 'val-line' }, h('p', {}, h('span', { class: 'val-range' }, t('No value yet ')), edit)) : null;
   const links = (shared?.sources || []).slice(0, 3);
   const amount = (x) => [h('strong', {}, `≈ ${kr(x.value)}`),
     range(x.low, x.high) ? h('span', { class: 'val-range' }, ` (${range(x.low, x.high)})`) : null];
   return h('div', { class: 'val-line' },
-    mine ? h('p', {}, h('span', {}, 'Your value '), ...amount(v), edit ? ' ' : null, edit) : null,
+    mine ? h('p', {}, h('span', {}, t('Your value ')), ...amount(v), edit ? ' ' : null, edit) : null,
     mine && v.basis ? h('p', { class: 'hint' }, v.basis) : null,
-    shared ? h('p', {}, h('span', {}, mine ? 'Estimate ' : 'Value '), ...amount(shared),
-      h('small', {}, ` · ${METHOD[shared.method] || shared.method} · ${CONFIDENCE[shared.confidence] || ''}`),
+    shared ? h('p', {}, h('span', {}, mine ? t('Estimate ') : t('Value ')), ...amount(shared),
+      h('small', {}, ` · ${t(METHOD[shared.method] || shared.method)} · ${t(CONFIDENCE[shared.confidence] || '')}`),
       !mine && edit ? ' ' : null, mine ? null : edit) : null,
     shared && shared.method !== 'shop' && (shared.basis || links.length) ? h('details', { class: 'val-basis' },
-      h('summary', {}, 'What it rests on'),
+      h('summary', {}, t('What it rests on')),
       shared.basis ? h('p', {}, shared.basis) : null,
       links.length ? h('ul', {}, links.map((u) => h('li', {}, h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, hostOf(u))))) : null,
-      shared.as_of ? h('p', { class: 'hint' }, `Estimated ${shared.as_of}.`) : null) : null);
+      shared.as_of ? h('p', { class: 'hint' }, t('Estimated {date}.', { date: shared.as_of })) : null) : null);
 }
 
 // Set or change MY value of this wine (per bottle, this size). Private: only I see it, and in my cellar it counts
@@ -77,7 +78,7 @@ export function valueLine(r, onEdit) {
 export function valueSheet(vintageId, sizeMl, r, onDone) {
   const my = r?.mine;
   const num = (name, label, val, required = false) => h('label', { class: 'field' }, h('span', {}, label),
-    h('input', { type: 'text', inputmode: 'decimal', name, value: val ? String(Math.round(val)) : '', required, autocomplete: 'off', placeholder: 'kr' }));
+    h('input', { type: 'text', inputmode: 'decimal', name, value: val ? String(Math.round(val)) : '', required, autocomplete: 'off', placeholder: t('kr') }));
   const toNum = (x) => { const n = Number(String(x || '').replace(/[^0-9,.-]/g, '').replace(',', '.')); return n > 0 ? n : null; };
   let dlg = null;
   const remove = my ? h('button', { type: 'button', class: 'link link-danger', onclick: async () => {
@@ -86,18 +87,18 @@ export function valueSheet(vintageId, sizeMl, r, onDone) {
       dlg?.close(); dlg?.remove();
       toast('Your value removed.'); onDone?.();
     } catch (ex) { toast(ex.message, 'err'); }
-  } }, 'Remove my value') : null;
-  dlg = sheet(my ? 'Edit your value' : 'Set your value', [
-    num('value', 'Value per bottle (kr)', my ? Number(my.value) : null, true),
-    h('div', { class: 'grid-2' }, num('low', 'Low (optional)', my?.low ? Number(my.low) : null), num('high', 'High (optional)', my?.high ? Number(my.high) : null)),
-    h('label', { class: 'field' }, h('span', {}, 'Note (optional)'),
-      h('input', { type: 'text', name: 'note', maxlength: 300, value: my?.note || '', placeholder: 'e.g. what I paid at auction, a shop price…' })),
-    h('p', { class: 'hint' }, 'Only you see this. It counts instead of shop prices and the estimate in your cellar’s value until you remove it.'),
+  } }, t('Remove my value')) : null;
+  dlg = sheet(my ? t('Edit your value') : t('Set your value'), [
+    num('value', t('Value per bottle (kr)'), my ? Number(my.value) : null, true),
+    h('div', { class: 'grid-2' }, num('low', t('Low (optional)'), my?.low ? Number(my.low) : null), num('high', t('High (optional)'), my?.high ? Number(my.high) : null)),
+    h('label', { class: 'field' }, h('span', {}, t('Note (optional)')),
+      h('input', { type: 'text', name: 'note', maxlength: 300, value: my?.note || '', placeholder: t('e.g. what I paid at auction, a shop price…') })),
+    h('p', { class: 'hint' }, t('Only you see this. It counts instead of shop prices and the estimate in your cellar’s value until you remove it.')),
     remove,
-  ], { confirm: 'Save', onConfirm: async (form) => {
+  ], { confirm: t('Save'), onConfirm: async (form) => {
     const value = toNum(form.elements.value.value), low = toNum(form.elements.low.value), high = toNum(form.elements.high.value);
-    if (!value) throw new Error('Type a value in kr.');
-    if ((low && low > value) || (high && high < value)) throw new Error('Low must be under the value and high above it.');
+    if (!value) throw new Error(t('Type a value in kr.'));
+    if ((low && low > value) || (high && high < value)) throw new Error(t('Low must be under the value and high above it.'));
     await api.saveMyValue({ vintage_id: vintageId, size_ml: sizeMl, value, low, high, note: form.elements.note.value.trim() });
     toast('Your value saved.'); onDone?.();
   } });

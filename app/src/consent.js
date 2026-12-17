@@ -9,6 +9,7 @@
 import { h, toast } from './dom.js';
 import { api, session } from './api.js';
 import './consent.css';
+import { t } from './i18n.js';
 
 export const PRIVACY_URL = 'https://labanos.dk/cellar/app/privacy.html';
 
@@ -25,19 +26,19 @@ export async function setAiConsent(on) {
   return !!r.ai_consent;
 }
 
-export const privacyLink = (text = 'Privacy policy') =>
+export const privacyLink = (text = t('Privacy policy')) =>
   h('a', { class: 'link', href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, text);
 
 // What is sent, to whom, and what for. Kept in one place so the sheet, the scan screen and
 // More → Account & privacy say the same thing.
 export const aiExplanation = () => h('div', { class: 'consent-text' },
-  h('p', {}, 'Cellar uses ', h('strong', {}, 'Google Gemini'), ', an AI service from Google, for:'),
+  h('p', {}, t('Cellar uses '), h('strong', {}, 'Google Gemini'), t(', an AI service from Google, for:')),
   h('ul', {},
-    h('li', {}, h('strong', {}, 'Label scanning'), ' – the label photo you take or pick'),
-    h('li', {}, h('strong', {}, 'Voice'), ' – your recording or typed request, plus a short list of the wines in your cellar so it can tell which bottle you mean'),
-    h('li', {}, h('strong', {}, 'Look-ups'), ' – the wine’s name and vintage, to find shop prices, pictures and details')),
-  h('p', {}, 'Only what’s needed for that one request is sent. Google doesn’t use it to train or improve its products, and keeps it only for a limited time to prevent abuse.'),
-  h('p', { class: 'hint' }, 'You can change your mind any time under More → Account & privacy. Adding bottles by hand works either way. ', privacyLink('Read the privacy policy')));
+    h('li', {}, h('strong', {}, t('Label scanning')), t(' – the label photo you take or pick')),
+    h('li', {}, h('strong', {}, t('Voice')), t(' – your recording or typed request, plus a short list of the wines in your cellar so it can tell which bottle you mean')),
+    h('li', {}, h('strong', {}, t('Look-ups')), t(' – the wine’s name and vintage, to find shop prices, pictures and details'))),
+  h('p', {}, t('Only what’s needed for that one request is sent. Google doesn’t use it to train or improve its products, and keeps it only for a limited time to prevent abuse.')),
+  h('p', { class: 'hint' }, t('You can change your mind any time under More → Account & privacy. Adding bottles by hand works either way. '), privacyLink(t('Read the privacy policy'))));
 
 let open = null;   // one sheet at a time; a second ask joins the first
 
@@ -50,13 +51,13 @@ export function askAiConsent() {
     const allow = h('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
       allow.disabled = true; err.textContent = '';
       try { await setAiConsent(true); done(true); }
-      catch (ex) { err.textContent = ex.message || 'That didn’t work — try again.'; allow.disabled = false; }
-    } }, 'Allow');
+      catch (ex) { err.textContent = ex.message || t('That didn’t work — try again.'); allow.disabled = false; }
+    } }, t('Allow'));
     dlg.append(h('div', { class: 'sheet-form' },
-      h('h2', { class: 'sheet-title', id: 'consent-title' }, 'Use Google Gemini?'),
+      h('h2', { class: 'sheet-title', id: 'consent-title' }, t('Use Google Gemini?')),
       aiExplanation(), err,
       h('div', { class: 'sheet-actions' },
-        h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => done(false) }, 'Not now'), allow)));
+        h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => done(false) }, t('Not now')), allow)));
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
     document.body.append(dlg);
     dlg.showModal();
@@ -73,10 +74,10 @@ export function aiConsentBlock(onAllowed) {
   const allow = h('button', { type: 'button', class: 'btn btn-primary btn-wide', onclick: async () => {
     allow.disabled = true; err.textContent = '';
     try { await setAiConsent(true); toast('Thanks — scanning is on.'); onAllowed(); }
-    catch (ex) { err.textContent = ex.message || 'That didn’t work — try again.'; allow.disabled = false; }
-  } }, 'Allow and scan');
+    catch (ex) { err.textContent = ex.message || t('That didn’t work — try again.'); allow.disabled = false; }
+  } }, t('Allow and scan'));
   return h('section', { class: 'block consent-block' },
-    h('h2', { class: 'block-title' }, 'Scanning uses Google Gemini'),
+    h('h2', { class: 'block-title' }, t('Scanning uses Google Gemini')),
     aiExplanation(), err, allow,
-    h('a', { class: 'btn btn-ghost btn-wide', href: '#/add' }, 'Add a bottle by hand instead'));
+    h('a', { class: 'btn btn-ghost btn-wide', href: '#/add' }, t('Add a bottle by hand instead')));
 }

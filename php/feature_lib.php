@@ -16,6 +16,7 @@
 const FEATURES = [
     'whisky' => 'Whisky: spirit-specific fields (distillery, age, cask, ABV …) and whisky in the cellar',
     'mcp' => 'AI assistants: connect Claude, ChatGPT or another assistant to your cellar (MCP), with access tokens under More',
+    'language' => 'Language: Danish app text and a language setting under More (default = the phone/browser language)',
 ];
 
 // Retired 2026-12-09: on for everyone. Some code still asks for them (has('friends'), require_feature(…, 'value') …);

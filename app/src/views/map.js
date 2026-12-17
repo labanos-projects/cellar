@@ -4,6 +4,7 @@ import { has } from '../features.js';
 import { mapManifest, mapSvg, countPlaces } from '../regions.js';
 import { row as cellarRow, cellarRows } from './cellar.js';
 import '../map.css';
+import { t, tn } from '../i18n.js';
 
 // Region maps (behind the region_maps flag): #/map → countries, #/map/fr → France with its wine regions,
 // #/map/fr/burgundy → Burgundy with Chablis, Côte de Nuits … #/map/whisky → whisky countries (Scotland's
@@ -12,8 +13,9 @@ import '../map.css';
 // row in the list under the map) shows those bottles. Maps are static SVGs from tools/maps/build.py.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const bottlesLabel = (n) => plural(n, 'bottle', 'bottles');
+const bottlesLabel = (n) => tn(n, '{n} bottle', '{n} bottles');
+// Country names come from the map manifest in English; shown in the app's language. Regions keep their own names.
+const cname = (c) => t(c.name);
 
 // Remembered while the app is open: what you last selected on each map.
 const selected = {};
@@ -21,7 +23,7 @@ let together = null;   // "You and Anders" when the map shows friends' cellars t
 
 export async function mapView(root, cc, regionId) {
   if (!has('region_maps')) {
-    mount(root, header('Wine map', null, null), h('p', { class: 'empty-inline' }, 'The wine map isn’t switched on for you yet.'));
+    mount(root, header(t('Wine map'), null, null), h('p', { class: 'empty-inline' }, t('The wine map isn’t switched on for you yet.')));
     return;
   }
   // Mine, or the friends' cellars picked on the Cellar tab (Mine | Friends).
@@ -45,8 +47,8 @@ export async function mapView(root, cc, regionId) {
       href: r.svg ? `#/map/${cc}/${r.id}` : null }));
     const unplaced = cCount.rows.filter((r) => !areas.some((a) => a.rows.includes(r)));
     return drawMap(root, {
-      key: cc, title: country.name, back: kind === 'whisky' ? '#/map/whisky' : '#/map', svg: country.svg, areas, unplaced,
-      total: cCount.bottles, kind: 'Regions', unplacedLabel: 'No region set', source: country.source, whisky: kind === 'whisky',
+      key: cc, title: cname(country), back: kind === 'whisky' ? '#/map/whisky' : '#/map', svg: country.svg, areas, unplaced,
+      total: cCount.bottles, kind: 'regions', unplacedLabel: t('No region set'), source: country.source, whisky: kind === 'whisky',
     });
   }
 
@@ -56,8 +58,8 @@ export async function mapView(root, cc, regionId) {
   const areas = region.sub.map((s) => ({ ...s, ...(counts.sub[`${cc}/${regionId}/${s.id}`] || { bottles: 0, rows: [] }), href: null }));
   const unplaced = rCount.rows.filter((r) => !areas.some((a) => a.rows.includes(r)));
   return drawMap(root, {
-    key: `${cc}/${regionId}`, title: region.name, crumb: country.name, back: `#/map/${cc}`, svg: region.svg, areas, unplaced,
-    total: rCount.bottles, kind: 'Sub-regions', unplacedLabel: `${region.name}, no sub-region`, source: country.source,
+    key: `${cc}/${regionId}`, title: region.name, crumb: cname(country), back: `#/map/${cc}`, svg: region.svg, areas, unplaced,
+    total: rCount.bottles, kind: 'sub-regions', unplacedLabel: t('{region}, no sub-region', { region: region.name }), source: country.source,
     whisky: kind === 'whisky',
   });
 }
@@ -80,34 +82,34 @@ function goBack(up) {
 
 function header(title, subtitle, back) {
   return h('header', { class: 'top top-back' },
-    h('button', { class: 'back', onclick: () => goBack(back), 'aria-label': 'Back' }, '‹'),
+    h('button', { class: 'back', onclick: () => goBack(back), 'aria-label': t('Back') }, '‹'),
     h('div', {}, h('h1', { class: 'title' }, title), subtitle ? h('p', { class: 'subtitle' }, subtitle) : null,
-      together ? h('p', { class: 'subtitle' }, `Together: ${together}`) : null));
+      together ? h('p', { class: 'subtitle' }, t('Together: {who}', { who: together })) : null));
 }
 
 // #/map (wine) and #/map/whisky — the countries that have a map, and how many bottles come from the rest.
 function countriesView(root, m, counts, kind, whiskyOn) {
   const list = m.countries.filter((c) => c.kind === kind).map((c) => ({ c, n: counts.country[c.id]?.bottles || 0 }))
-    .sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name));
+    .sort((a, b) => b.n - a.n || cname(a.c).localeCompare(cname(b.c)));
   const others = new Map();
   for (const r of counts.other) {
-    const name = String(r.country || '').trim() || 'Country not set';
+    const name = String(r.country || '').trim() || t('Country not set');
     others.set(name, (others.get(name) || 0) + (Number(r.bottles) || 0));
   }
-  const kindSwitch = whiskyOn ? h('div', { class: 'seg map-kind', role: 'group', 'aria-label': 'Wine or whisky' },
+  const kindSwitch = whiskyOn ? h('div', { class: 'seg map-kind', role: 'group', 'aria-label': t('Wine or whisky') },
     [['wine', 'Wine', '#/map'], ['whisky', 'Whisky', '#/map/whisky']].map(([k, label, href]) =>
-      h('a', { class: `seg-btn${kind === k ? ' on' : ''}`, href, 'aria-current': kind === k ? 'page' : null }, label))) : null;
+      h('a', { class: `seg-btn${kind === k ? ' on' : ''}`, href, 'aria-current': kind === k ? 'page' : null }, t(label)))) : null;
   mount(root,
-    header(kind === 'whisky' ? 'Whisky map' : 'Wine map',
-      kind === 'whisky' ? 'Your whisky by country and region' : 'Your wine by country and region', null),
+    header(kind === 'whisky' ? t('Whisky map') : t('Wine map'),
+      kind === 'whisky' ? t('Your whisky by country and region') : t('Your wine by country and region'), null),
     kindSwitch,
     h('ul', { class: 'map-list' }, list.map(({ c, n }) => h('li', {},
       h('a', { class: 'map-row', href: `#/map/${c.id}` },
-        h('span', { class: 'map-row-name' }, c.name),
-        h('span', { class: 'map-row-count' }, n ? bottlesLabel(n) : 'none yet'),
+        h('span', { class: 'map-row-name' }, cname(c)),
+        h('span', { class: 'map-row-count' }, n ? bottlesLabel(n) : t('none yet')),
         h('span', { class: 'menu-go', 'aria-hidden': 'true' }, '›'))))),
     others.size ? h('section', { class: 'block' },
-      h('h2', {}, 'No map yet'),
+      h('h2', {}, t('No map yet')),
       h('ul', { class: 'map-list map-list-quiet' }, [...others].sort((a, b) => b[1] - a[1]).map(([name, n]) =>
         h('li', {}, h('div', { class: 'map-row' }, h('span', { class: 'map-row-name' }, name),
           h('span', { class: 'map-row-count' }, bottlesLabel(n))))))) : null);
@@ -115,14 +117,14 @@ function countriesView(root, m, counts, kind, whiskyOn) {
 
 // A map with its areas shaded by bottles, the list of areas under it, and the bottles of the selected one.
 async function drawMap(root, o) {
-  const figure = h('figure', { class: 'map-figure' }, h('div', { class: 'map-loading' }, 'Loading map…'));
+  const figure = h('figure', { class: 'map-figure' }, h('div', { class: 'map-loading' }, t('Loading map…')));
   const listEl = h('ul', { class: 'map-list' });
   const picked = h('section', { class: 'block map-picked', 'aria-live': 'polite' });
-  const subtitle = [o.crumb, o.total ? bottlesLabel(o.total) : 'No bottles from here yet'].filter(Boolean).join(' · ');
+  const subtitle = [o.crumb, o.total ? bottlesLabel(o.total) : t('No bottles from here yet')].filter(Boolean).join(' · ');
   mount(root, header(o.title, subtitle, o.back), figure, listEl, picked,
     h('p', { class: 'hint map-source' }, o.whisky
-      ? `Whisky regions are drawn roughly; a distillery's region comes from your data first. ${o.source}.`
-      : `Borders follow municipal lines, so they are close to (not exactly) the official areas. ${o.source}.`));
+      ? `${t('Whisky regions are drawn roughly; a distillery’s region comes from your data first.')} ${o.source}.`
+      : `${t('Borders follow municipal lines, so they are close to (not exactly) the official areas.')} ${o.source}.`));
 
   const max = Math.max(0, ...o.areas.map((a) => a.bottles));
   const level = (n) => (!n ? 0 : Math.min(4, 1 + Math.floor(3 * Math.sqrt(n / max) - 1e-9)));
@@ -147,7 +149,7 @@ async function drawMap(root, o) {
     mount(picked,
       h('div', { class: 'block-head' }, h('h2', {}, a.name), h('span', { class: 'hint' }, bottlesLabel(a.bottles))),
       a.rows.length ? h('div', { class: 'list' }, a.rows.map(cellarRow))
-        : h('p', { class: 'empty-inline' }, together ? 'No bottles from here in these cellars.' : 'No bottles from here in your cellar.'));
+        : h('p', { class: 'empty-inline' }, together ? t('No bottles from here in these cellars.') : t('No bottles from here in your cellar.')));
     if (scroll) picked.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -165,7 +167,7 @@ async function drawMap(root, o) {
   const rest = sorted.filter((a) => !a.bottles && !a.href);
   const more = rest.length > 3 && shown.length ? h('li', {}, h('button', { type: 'button', class: 'map-more',
     onclick: (e) => { e.currentTarget.parentNode.replaceWith(...rest.map(areaRow)); } },
-    `Show ${rest.length} more ${o.kind.toLowerCase()} with no bottles`)) : null;
+    o.kind === 'regions' ? t('Show {n} more regions with no bottles', { n: rest.length }) : t('Show {n} more sub-regions with no bottles', { n: rest.length }))) : null;
   mount(listEl,
     shown.map(areaRow),
     more || rest.map(areaRow),
@@ -181,11 +183,11 @@ async function drawMap(root, o) {
     const doc = new DOMParser().parseFromString(await mapSvg(o.svg), 'image/svg+xml');
     svg = document.importNode(doc.documentElement, true);
   } catch (e) {
-    mount(figure, h('p', { class: 'empty-inline' }, e.message || 'Could not load the map.'));
+    mount(figure, h('p', { class: 'empty-inline' }, e.message || t('Could not load the map.')));
     return;
   }
   svg.removeAttribute('role');
-  svg.setAttribute('aria-label', `Map of ${o.title}`);
+  svg.setAttribute('aria-label', t('Map of {name}', { name: o.title }));
   for (const p of svg.querySelectorAll('.area')) {
     const a = byId[p.dataset.id];
     if (!a) continue;
@@ -193,7 +195,7 @@ async function drawMap(root, o) {
     if (a.href) p.classList.add('has-map');
     p.setAttribute('tabindex', '0');
     p.setAttribute('role', a.href ? 'link' : 'button');
-    p.setAttribute('aria-label', `${a.name}: ${bottlesLabel(a.bottles)}${a.href ? ', open map' : ''}`);
+    p.setAttribute('aria-label', `${a.name}: ${bottlesLabel(a.bottles)}${a.href ? t(', open map') : ''}`);
     p.addEventListener('click', () => choose(a.id, { scroll: !a.href }));
     p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(a.id); } });
   }

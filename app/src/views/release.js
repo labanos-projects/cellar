@@ -3,15 +3,17 @@ import { api } from '../api.js';
 import { sheet } from '../sheet.js';
 import { SPIRIT_TYPES } from '../wine.js';
 import '../whisky.css';
+import { t } from '../i18n.js';
 
 // Form pieces for whisky: the expression (shared catalogue: name, bottler, type, origin) and
 // one release/bottling of it (distilled & bottled year, age, strength, cask, edition).
 
-const field = (label, input, hint, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label), input,
-  hint ? h('small', { class: 'hint' }, hint) : null);
-const text = (value, placeholder) => h('input', { value: value || '', placeholder: placeholder || '', autocomplete: 'off' });
+// Labels, hints and placeholders are English keys, translated here.
+const field = (label, input, hint, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, t(label)), input,
+  hint ? h('small', { class: 'hint' }, t(hint)) : null);
+const text = (value, placeholder) => h('input', { value: value || '', placeholder: placeholder ? t(placeholder) : '', autocomplete: 'off' });
 const numIn = (value, placeholder, mode = 'decimal') => h('input', { inputmode: mode, value: Number(value) ? String(Number(value)).replace('.', ',') : '',
-  placeholder: placeholder || '', autocomplete: 'off' });
+  placeholder: placeholder ? t(placeholder) : '', autocomplete: 'off' });
 
 // "12,5" → 12.5, "" → null; throws with the field name when it isn't a number.
 const parse = (input, label, { int = false, min, max } = {}) => {
@@ -19,7 +21,7 @@ const parse = (input, label, { int = false, min, max } = {}) => {
   if (!raw) return null;
   const n = Number(raw);
   if (!Number.isFinite(n) || (int && !Number.isInteger(n)) || (min !== undefined && n < min) || (max !== undefined && n > max)) {
-    throw new Error(`${label}: “${input.value.trim()}” doesn’t look right.`);
+    throw new Error(t('{label}: “{value}” doesn’t look right.', { label: t(label), value: input.value.trim() }));
   }
   return n;
 };
@@ -39,7 +41,7 @@ export function expressionFields(w = {}) {
     el: [
       field('Name', i.name, 'The expression or bottling name.'),
       h('div', { class: 'grid-2' }, field('Bottled by', i.bottler), field('Type', i.spirit_type)),
-      h('datalist', { id: listId }, SPIRIT_TYPES.map((t) => h('option', { value: t }))),
+      h('datalist', { id: listId }, SPIRIT_TYPES.map((x) => h('option', { value: x }))),
       h('div', { class: 'grid-2' }, field('Region', i.region), field('Country', i.country)),
     ],
     values: () => ({ name: i.name.value.trim(), bottler: i.bottler.value.trim() || null,
@@ -57,7 +59,7 @@ export function releaseFields(v = {}, { notes = false } = {}) {
     cask: text(v.cask, 'e.g. Refill sherry hogshead'),
     cask_no: text(v.cask_no, 'e.g. 4064'),
     edition: text(v.edition, 'e.g. Springbank Society, Cask Strength'),
-    notes: h('textarea', { rows: 3, placeholder: 'Anything else about this bottling' }, v.notes || ''),
+    notes: h('textarea', { rows: 3, placeholder: t('Anything else about this bottling') }, v.notes || ''),
   };
   return {
     i,
@@ -79,7 +81,7 @@ export function releaseFields(v = {}, { notes = false } = {}) {
         edition: i.edition.value.trim() || null,
       };
       if (notes) out.notes = i.notes.value.trim() || null;
-      if (out.vintage && out.bottled_year && out.bottled_year < out.vintage) throw new Error('Bottled can’t be before distilled.');
+      if (out.vintage && out.bottled_year && out.bottled_year < out.vintage) throw new Error(t('Bottled can’t be before distilled.'));
       return out;
     },
   };
@@ -92,11 +94,11 @@ export function releaseSheet({ wine, v, onDone }) {
   sheet('Edit bottling', [
     h('h3', { class: 'sheet-sub' }, wine.producer_name),
     ex.el,
-    h('h3', { class: 'sheet-sub' }, 'This bottling'),
+    h('h3', { class: 'sheet-sub' }, t('This bottling')),
     rel.el,
-  ], { confirm: 'Save', onConfirm: async () => {
+  ], { confirm: t('Save'), onConfirm: async () => {
     const w = ex.values(); const r = rel.values();
-    if (!w.name) throw new Error('Name is needed.');
+    if (!w.name) throw new Error(t('Name is needed.'));
     const changed = Object.keys(w).filter((k) => (w[k] || null) !== (wine[k] || null));
     if (changed.length) await api.updateWine(wine.id, Object.fromEntries(changed.map((k) => [k, w[k]])));
     await api.updateVintage(v.id, r);

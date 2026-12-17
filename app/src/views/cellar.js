@@ -6,6 +6,7 @@ import '../search.css';
 import { has } from '../features.js';
 import { kr } from '../value.js';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
+import { t, tn } from '../i18n.js';
 
 // Remembered for the session so going back to the list keeps your filters.
 // kind ('wine'|'spirit') and missing (a field that must be empty) come from Insights and show as a banner.
@@ -42,8 +43,8 @@ export async function cellarRows() {
   if (!(shared.on && has('friends'))) return { rows: await api.cellar(), who: null };
   const { people, rows } = await api.shared();
   pickPeople(people);
-  const names = people.filter((p) => shared.people.has(p.id)).map((p) => (p.me ? 'You' : p.name));
-  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+  const names = people.filter((p) => shared.people.has(p.id)).map((p) => (p.me ? t('You') : p.name));
+  const who = names.length > 1 ? t('{a} and {b}', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] }) : names[0] || '';
   return { rows: combineShared(people, rows), who };
 }
 
@@ -69,8 +70,8 @@ const urgency = { past: 0, soon: 1, peak: 2, ready: 3, unknown: 4, hold: 5 };
 function modeSwitch(rerender) {
   if (!has('friends')) return null;
   const btn = (on, label) => h('button', { type: 'button', class: `seg-btn${shared.on === on ? ' on' : ''}`, 'aria-pressed': String(shared.on === on),
-    onclick: () => { if (shared.on !== on) { shared.on = on; rerender(); } } }, label);
-  return h('div', { class: 'seg mode-seg', role: 'group', 'aria-label': 'Whose cellar' }, btn(false, 'Mine'), btn(true, 'Friends'));
+    onclick: () => { if (shared.on !== on) { shared.on = on; rerender(); } } }, t(label));
+  return h('div', { class: 'seg mode-seg', role: 'group', 'aria-label': t('Whose cellar') }, btn(false, 'Mine'), btn(true, t('Friends')));
 }
 
 const READY = new Set(['ready', 'peak', 'soon', 'past']);
@@ -102,25 +103,25 @@ export async function cellarView(root) {
 
     if (!allRows.length) {
       mount(list, h('div', { class: 'empty' },
-        h('p', {}, 'Your cellar is empty.'),
-        h('a', { class: 'btn btn-primary', href: '#/scan' }, 'Scan your first bottle'),
-        h('a', { class: 'link', href: '#/add' }, 'or add one by name')));
+        h('p', {}, t('Your cellar is empty.')),
+        h('a', { class: 'btn btn-primary', href: '#/scan' }, t('Scan your first bottle')),
+        h('a', { class: 'link', href: '#/add' }, t('or add one by name'))));
       return;
     }
-    if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, 'No bottles match these filters.')); return; }
+    if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, t('No bottles match these filters.'))); return; }
     // Sorted by value: show each bottle's value under the count.
     mount(list, shown.map((r) => {
       const el = row(r);
-      if (byValue) el.querySelector('.wine-side')?.append(h('span', { class: 'row-value' }, r._value === null ? 'no value' : `≈ ${kr(r._value)}`));
+      if (byValue) el.querySelector('.wine-side')?.append(h('span', { class: 'row-value' }, r._value === null ? t('no value') : `≈ ${kr(r._value)}`));
       return el;
     }));
   };
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search producer, wine, region…', value: state.q,
-    'aria-label': 'Search the cellar', oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
+  const search = h('input', { type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
+    'aria-label': t('Search the cellar'), oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
 
-  const styleChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by style' },
-    [['', 'All'], ...STYLES.filter(([k]) => allRows.some((r) => r.style === k))].map(([k, label]) =>
+  const styleChips = h('div', { class: 'chips', role: 'group', 'aria-label': t('Filter by style') },
+    [['', t('All')], ...STYLES.filter(([k]) => allRows.some((r) => r.style === k))].map(([k, label]) =>
       h('button', { type: 'button', class: `chip${state.style === k ? ' on' : ''}`, 'aria-pressed': String(state.style === k),
         onclick: (e) => { state.style = k; for (const c of e.currentTarget.parentNode.children) { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
@@ -130,17 +131,17 @@ export async function cellarView(root) {
   const spirits = allRows.filter(isSpirit).length;
   const sorts = [...SORTS.filter(([k]) => (k !== 'age' || spirits) && (k !== 'drink' || spirits < allRows.length)), ...(worth ? VALUE_SORTS : [])];
   if (!sorts.some(([k]) => k === state.sort)) state.sort = 'producer';
-  const sortSel = h('select', { class: 'select-small', 'aria-label': 'Sort', onchange: (e) => { state.sort = e.target.value; draw(); } },
-    sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
+  const sortSel = h('select', { class: 'select-small', 'aria-label': t('Sort'), onchange: (e) => { state.sort = e.target.value; draw(); } },
+    sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, t(label))));
 
   mount(root,
     h('header', { class: 'top' },
       h('div', {},
-        h('h1', { class: 'title' }, 'Cellar'),
-        h('p', { class: 'subtitle subtitle-row' }, total ? `${total} bottle${total === 1 ? '' : 's'}, ${allRows.length} ${spirits === allRows.length ? 'bottling' : 'wine'}${allRows.length === 1 ? '' : 's'}` : `Hi ${session.get()?.name || ''}`,
+        h('h1', { class: 'title' }, t('Cellar')),
+        h('p', { class: 'subtitle subtitle-row' }, total ? `${tn(total, '{n} bottle', '{n} bottles')}, ${spirits === allRows.length ? tn(allRows.length, '{n} bottling', '{n} bottlings') : tn(allRows.length, '{n} wine', '{n} wines')}` : t('Hi {name}', { name: session.get()?.name || '' }),
           // Insights: how those bottles split by type, country, grapes …
-          total ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Cellar insights', title: 'Cellar insights' }, insightsIcon()) : null)),
-      h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': 'Add bottles' }, '+')),
+          total ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': t('Cellar insights'), title: t('Cellar insights') }, insightsIcon()) : null)),
+      h('a', { class: 'btn btn-primary btn-round', href: '#/add', 'aria-label': t('Add bottles') }, '+')),
     modeSwitch(() => cellarView(root)),
     allRows.length ? h('div', { class: 'filters' }, clearable(search), styleChips, h('div', { class: 'filter-row' }, sortSel)) : null,
     onlyBanner(draw),
@@ -153,8 +154,8 @@ function onlyBanner(draw) {
   if (!state.kind && !state.missing) return null;
   const what = state.kind === 'spirit' ? 'Whisky' : state.kind === 'wine' ? 'Wine' : 'Bottles';
   const banner = h('div', { class: 'only-banner' },
-    h('span', {}, state.missing ? `${what} with no ${MISSING[state.missing] || state.missing} set` : `${what} only`),
-    h('button', { type: 'button', class: 'only-clear', 'aria-label': 'Show everything',
+    h('span', {}, state.missing ? t('{what} with no {field} set', { what: t(what), field: t(MISSING[state.missing] || state.missing) }) : t(`${what} only`)),
+    h('button', { type: 'button', class: 'only-clear', 'aria-label': t('Show everything'),
       onclick: () => { state.kind = ''; state.missing = ''; banner.remove(); draw(); } }, '✕'));
   return banner;
 }
@@ -208,7 +209,7 @@ function insightsIcon() {
 function ownersLine(r) {
   if (!r.owners) return null;
   return h('span', { class: 'owners' }, r.owners.map((o, i) => [i ? ' · ' : '',
-    h('span', { class: o.me ? 'owner owner-me' : 'owner' }, `${o.me ? 'You' : o.name} ×${o.n}`)]));
+    h('span', { class: o.me ? 'owner owner-me' : 'owner' }, `${o.me ? t('You') : o.name} ×${o.n}`)]));
 }
 
 // The combined cellar of me and my friends (shared.php), read-only. Pick who's coming and
@@ -234,8 +235,8 @@ async function sharedView(root) {
     if (state.sort === 'age') shown = [...shown].sort((a, b) => (Number(b.age_years) || -1) - (Number(a.age_years) || -1));
     if (state.sort === 'score') shown = [...shown].sort((a, b) => (Number(b.best_expert_pct) || -1) - (Number(a.best_expert_pct) || -1));
     const bottles = shown.reduce((n, r) => n + r.bottles, 0);
-    subtitle.textContent = `${bottles} bottle${bottles === 1 ? '' : 's'} in ${shared.people.size} cellar${shared.people.size === 1 ? '' : 's'}`;
-    if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, all.length ? 'No bottles match these filters.' : 'No bottles in these cellars yet.')); return; }
+    subtitle.textContent = `${tn(bottles, '{n} bottle', '{n} bottles')} ${tn(shared.people.size, 'in {n} cellar', 'in {n} cellars')}`;
+    if (!shown.length) { mount(list, h('p', { class: 'empty-inline' }, all.length ? t('No bottles match these filters.') : t('No bottles in these cellars yet.'))); return; }
     mount(list, shown.map(row));
   };
 
@@ -244,42 +245,42 @@ async function sharedView(root) {
     onclick: (e) => { flip(); e.currentTarget.classList.toggle('on', isOn()); e.currentTarget.setAttribute('aria-pressed', String(isOn())); draw(); } }, label);
 
   // Who's coming: everyone is in to start with; tap to leave someone out (at least one stays).
-  const whoChips = chipGroup('Whose cellars', people.map((p) => toggleChip(p.me ? 'You' : p.name, () => shared.people.has(p.id), () => {
+  const whoChips = chipGroup(t('Whose cellars'), people.map((p) => toggleChip(p.me ? t('You') : p.name, () => shared.people.has(p.id), () => {
     if (shared.people.has(p.id)) { if (shared.people.size > 1) shared.people.delete(p.id); } else shared.people.add(p.id);
   }, ' chip-person')));
 
-  const styleChips = chipGroup('Filter by style',
-    [['', 'All'], ...STYLES.filter(([k]) => rows.some((r) => r.style === k))].map(([k, label]) =>
+  const styleChips = chipGroup(t('Filter by style'),
+    [['', t('All')], ...STYLES.filter(([k]) => rows.some((r) => r.style === k))].map(([k, label]) =>
       h('button', { type: 'button', class: `chip${state.style === k ? ' on' : ''}`, 'aria-pressed': String(state.style === k),
         onclick: (e) => { state.style = k; for (const c of e.currentTarget.parentNode.children) { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search producer, wine, region…', value: state.q,
-    'aria-label': 'Search the cellars', oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
+  const search = h('input', { type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
+    'aria-label': t('Search the cellars'), oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
   const sorts = [...SORTS.filter(([k]) => k !== 'age' || rows.some(isSpirit)), ['score', 'Expert score']];
   if (!sorts.some(([k]) => k === state.sort)) state.sort = 'producer';
-  const sortSel = h('select', { class: 'select-small', 'aria-label': 'Sort', onchange: (e) => { state.sort = e.target.value; draw(); } },
-    sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, label)));
+  const sortSel = h('select', { class: 'select-small', 'aria-label': t('Sort'), onchange: (e) => { state.sort = e.target.value; draw(); } },
+    sorts.map(([k, label]) => h('option', { value: k, selected: k === state.sort }, t(label))));
 
   mount(root,
     h('header', { class: 'top' },
-      h('div', {}, h('h1', { class: 'title' }, 'Cellar'),
+      h('div', {}, h('h1', { class: 'title' }, t('Cellar')),
         h('p', { class: 'subtitle subtitle-row' }, subtitle,
           // Insights and maps follow the switch: they show the cellars picked below.
-          friendsCount ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': 'Insights for these cellars', title: 'Insights for these cellars' }, insightsIcon()) : null)),
-      h('a', { class: 'btn btn-round', href: '#/friends', 'aria-label': 'Friends', title: 'Friends' }, '+')),
+          friendsCount ? h('a', { class: 'ins-open', href: '#/insights', 'aria-label': t('Insights for these cellars'), title: t('Insights for these cellars') }, insightsIcon()) : null)),
+      h('a', { class: 'btn btn-round', href: '#/friends', 'aria-label': t('Friends'), title: t('Friends') }, '+')),
     modeSwitch(() => cellarView(root)),
     friendsCount
       ? h('div', { class: 'filters' },
-          h('p', { class: 'filter-label' }, 'Whose cellars'), whoChips,
+          h('p', { class: 'filter-label' }, t('Whose cellars')), whoChips,
           clearable(search), styleChips,
           h('div', { class: 'filter-row' }, sortSel,
-            toggleChip('Ready to drink', () => shared.ready, () => { shared.ready = !shared.ready; }, ' chip-ready')))
+            toggleChip(t('Ready to drink'), () => shared.ready, () => { shared.ready = !shared.ready; }, ' chip-ready')))
       : null,
     friendsCount ? onlyBanner(draw) : null,
     friendsCount ? list : h('div', { class: 'empty' },
-      h('p', {}, 'No friends here yet. Invite someone and you’ll see each other’s bottles side by side.'),
-      h('a', { class: 'btn btn-primary', href: '#/friends' }, 'Invite a friend')));
+      h('p', {}, t('No friends here yet. Invite someone and you’ll see each other’s bottles side by side.')),
+      h('a', { class: 'btn btn-primary', href: '#/friends' }, t('Invite a friend'))));
   if (friendsCount) draw();
 }

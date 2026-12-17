@@ -2,6 +2,7 @@ import { h, toast } from './dom.js';
 import { api } from './api.js';
 import { sheet } from './sheet.js';
 import { shrinkPhoto } from './photo.js';
+import { t } from './i18n.js';
 
 // #/v/123?photo=1 — the link an AI assistant hands out (MCP photo_upload_link) after the user photographed a
 // bottle in the chat: the assistant can't pass the photo on, so the app asks for it here. No capture attribute,
@@ -22,6 +23,6 @@ export function offerPhoto(id, done) {
   } });
   document.body.append(input);
   sheet('Add your photo', [
-    h('p', { class: 'hint' }, 'Pick the photo of this bottle from your camera roll, or take a new one. It replaces a picture linked from the web.'),
-  ], { confirm: 'Choose photo', onConfirm: () => input.click() });
+    h('p', { class: 'hint' }, t('Pick the photo of this bottle from your camera roll, or take a new one. It replaces a picture linked from the web.')),
+  ], { confirm: t('Choose photo'), onConfirm: () => input.click() });
 }

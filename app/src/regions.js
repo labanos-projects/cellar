@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Where a wine sits on the region maps (public/maps/manifest.json, built by tools/maps/build.py).
 //
 //   const m = await mapManifest();
@@ -17,7 +19,7 @@ let cached;
 export function mapManifest() {
   // Relative URL: works at labanos.dk/cellar/app/, in dev and inside Capacitor.
   cached ||= fetch('maps/manifest.json').then((r) => {
-    if (!r.ok) throw new Error('Could not load the maps.');
+    if (!r.ok) throw new Error(t('Could not load the maps.'));
     return r.json();
   }).then(index).catch((e) => { cached = null; throw e; });
   return cached;
@@ -27,7 +29,7 @@ const svgCache = new Map();
 export function mapSvg(path) {
   if (!svgCache.has(path)) {
     svgCache.set(path, fetch(`maps/${path}`).then((r) => {
-      if (!r.ok) throw new Error('Could not load the map.');
+      if (!r.ok) throw new Error(t('Could not load the map.'));
       return r.text();
     }).catch((e) => { svgCache.delete(path); throw e; }));
   }

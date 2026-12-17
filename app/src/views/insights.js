@@ -5,6 +5,7 @@ import { styleLabel, windowStatus, isSpirit } from '../wine.js';
 import { filterCellar, cellarRows } from './cellar.js';
 import { valueCard } from '../value.js';
 import '../insights.css';
+import { t, tn } from '../i18n.js';
 
 // Insights: how the bottles in the cellar split — by type, country, grapes …
 // for wine, and by region, distillery, age … for whisky. Counted in bottles (not %): a thin bar shows the
@@ -30,6 +31,10 @@ function ageBand(r) {
   return a < 12 ? 'Under 12 years' : a < 18 ? '12–17 years' : a < 25 ? '18–24 years' : '25 years and older';
 }
 const AGE_ORDER = ['Under 12 years', '12–17 years', '18–24 years', '25 years and older', 'No age statement'];
+// The labels above are English keys (parts are grouped and ordered by them); translated when shown.
+// Everything else (countries, regions, grapes …) is data and shown as typed.
+const FIXED = new Set([NOT_SET, 'Other', 'Blend', 'Independent bottler', 'Distillery bottling', ...Object.values(DRINK), ...AGE_ORDER]);
+const shown = (label) => (FIXED.has(label) ? t(label) : label);
 
 // [key, chip label, value of a cellar row, natural order (else largest first), cellar filter for a part,
 //  the cellar field behind it (a "Not set" part opens the bottles where that field is empty),
@@ -75,7 +80,7 @@ function split(rows, [, , value, order, filter, field, byStyle]) {
   return list;
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => tn(n, `{n} ${one}`, `{n} ${many}`);
 
 export async function insightsView(root) {
   // Mine, or the friends' cellars picked on the Cellar tab (Mine | Friends).
@@ -107,30 +112,30 @@ export async function insightsView(root) {
     parts.forEach((p, i) => { if (p.cap || (p.label !== NOT_SET && i < HUES.length)) blocks.push([p.label, p.bottles, paint(i, p)]); else rest += p.bottles; });
     if (rest) blocks.push(['Other', rest, { style: { background: OTHER } }]);
 
-    const kindSwitch = kinds.length > 1 ? h('div', { class: 'seg ins-kind', role: 'group', 'aria-label': 'Wine or whisky' },
+    const kindSwitch = kinds.length > 1 ? h('div', { class: 'seg ins-kind', role: 'group', 'aria-label': t('Wine or whisky') },
       kinds.map((k) => h('button', { type: 'button', class: `seg-btn${state.kind === k ? ' on' : ''}`, 'aria-pressed': String(state.kind === k),
-        onclick: () => { state.kind = k; draw(); } }, k === 'wine' ? 'Wine' : 'Whisky'))) : null;
+        onclick: () => { state.kind = k; draw(); } }, k === 'wine' ? t('Wine') : t('Whisky')))) : null;
 
-    const chips = h('div', { class: 'chips ins-chips', role: 'group', 'aria-label': 'Split by' },
+    const chips = h('div', { class: 'chips ins-chips', role: 'group', 'aria-label': t('Split by') },
       views.map(([k, label]) => h('button', { type: 'button', class: `chip${view[0] === k ? ' on' : ''}`, 'aria-pressed': String(view[0] === k),
-        onclick: () => { state.view[state.kind] = k; draw(); } }, label)));
+        onclick: () => { state.view[state.kind] = k; draw(); } }, t(label))));
 
     if (!rows.length) {
-      mount(body, kindSwitch, h('p', { class: 'empty-inline' }, who ? 'Nothing in these cellars yet.' : 'Nothing in the cellar yet.'));
+      mount(body, kindSwitch, h('p', { class: 'empty-inline' }, who ? t('Nothing in these cellars yet.') : t('Nothing in the cellar yet.')));
       return;
     }
 
     const row = (p, i) => {
       const inner = [
         h('span', { ...paint(i, p), class: `ins-swatch ${paint(i, p).class || ''}`.trim(), 'aria-hidden': 'true' }),
-        h('span', { class: 'ins-name' }, h('span', { class: 'ins-label' }, p.label),
+        h('span', { class: 'ins-name' }, h('span', { class: 'ins-label' }, shown(p.label)),
           h('small', {}, plural(p.wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies'))),
         h('span', { class: 'ins-count' }, String(p.bottles)),
         h('span', { class: 'ins-track', 'aria-hidden': 'true' }, h('span', { class: 'ins-fill', style: { width: `${(p.bottles / max) * 100}%` } })),
       ];
-      const label = `${p.label}: ${plural(p.bottles, 'bottle', 'bottles')}`;
+      const label = `${shown(p.label)}: ${plural(p.bottles, 'bottle', 'bottles')}`;
       return h('li', {}, p.filter
-        ? h('a', { class: 'ins-row', href: '#/', 'aria-label': `${label} — show in the cellar`, onclick: (e) => { e.preventDefault(); filterCellar({ ...p.filter, kind: kinds.length > 1 ? state.kind : '' }); } }, inner)
+        ? h('a', { class: 'ins-row', href: '#/', 'aria-label': t('{what} — show in the cellar', { what: label }), onclick: (e) => { e.preventDefault(); filterCellar({ ...p.filter, kind: kinds.length > 1 ? state.kind : '' }); } }, inner)
         : h('div', { class: 'ins-row', 'aria-label': label }, inner));
     };
 
@@ -138,23 +143,23 @@ export async function insightsView(root) {
       kindSwitch,
       h('div', { class: 'ins-total' },
         h('span', { class: 'ins-hero' }, String(total)),
-        h('span', {}, total === 1 ? 'bottle' : 'bottles', h('small', {}, plural(wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies')))),
+        h('span', {}, total === 1 ? t('bottle') : t('bottles'), h('small', {}, plural(wines, state.kind === 'wine' ? 'wine' : 'whisky', state.kind === 'wine' ? 'wines' : 'whiskies')))),
       worth ? valueCard(worth.totals[state.kind]) : null,
       chips,
-      h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${l} ${n}`).join(', ') },
-        blocks.map(([l, n, c]) => h('span', { class: c.class, style: { flexGrow: String(n), ...c.style }, title: `${l}: ${plural(n, 'bottle', 'bottles')}` }))),
+      h('div', { class: 'ins-bar', role: 'img', 'aria-label': blocks.map(([l, n]) => `${shown(l)} ${n}`).join(', ') },
+        blocks.map(([l, n, c]) => h('span', { class: c.class, style: { flexGrow: String(n), ...c.style }, title: `${shown(l)}: ${plural(n, 'bottle', 'bottles')}` }))),
       h('ul', { class: 'ins-list' }, parts.map(row)),
-      h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? `Tap a row to see those bottles in ${who ? 'the cellar list' : 'your cellar'}.` : ''));
+      h('p', { class: 'hint ins-foot' }, parts.some((p) => p.filter) ? (who ? t('Tap a row to see those bottles in the cellar list.') : t('Tap a row to see those bottles in your cellar.')) : ''));
   };
 
   mount(root,
     h('header', { class: 'top top-back' },
-      h('button', { class: 'back', onclick: () => { location.hash = '#/'; }, 'aria-label': 'Back to the cellar' }, '‹'),
-      h('div', {}, h('h1', { class: 'title' }, 'Cellar insights'),
-        h('p', { class: 'subtitle' }, who ? `Together: ${who}` : 'How your cellar is made up, in bottles')),
+      h('button', { class: 'back', onclick: () => { location.hash = '#/'; }, 'aria-label': t('Back to the cellar') }, '‹'),
+      h('div', {}, h('h1', { class: 'title' }, t('Cellar insights')),
+        h('p', { class: 'subtitle' }, who ? t('Together: {who}', { who }) : t('How your cellar is made up, in bottles'))),
       // The map of what you're looking at: the whisky map when Insights shows whisky.
       has('region_maps') ? h('a', { class: 'btn btn-small map-open', href: '#/map',
-        onclick: (e) => { e.preventDefault(); location.hash = state.kind === 'spirit' ? '#/map/whisky' : '#/map'; } }, 'Map') : null),
+        onclick: (e) => { e.preventDefault(); location.hash = state.kind === 'spirit' ? '#/map/whisky' : '#/map'; } }, t('Map')) : null),
     body);
   draw();
 }

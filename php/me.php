@@ -5,6 +5,7 @@
 //        shared_login = the login is also used by other labanos.dk apps (investtracker), so deleting
 //        removes the Cellar data only and the users row stays.
 //   POST {action:'ai_consent', consent: true|false} → {ai_consent}
+//   POST {action:'language', language: 'da'|'en'|null} → {language}   (null = follow the phone/browser)
 //   POST {action:'delete', password} → {ok}
 //        Deletes everything that is this member's own: bottles (and history), notes, ratings, own values,
 //        watchlist, places, tastings, friendships and invites, sessions, access tokens, connected AI apps,
@@ -65,6 +66,12 @@ case 'ai_consent':
     $on = !empty($b['consent']);
     $pdo->prepare("UPDATE cellar_members SET ai_consent_at = " . ($on ? 'NOW()' : 'NULL') . " WHERE user_id = ?")->execute([$uid]);
     out(['ai_consent' => $on]);
+
+case 'language':
+    $lang = $b['language'] ?? null;
+    if ($lang !== null && !in_array($lang, APP_LANGUAGES, true)) fail(400, 'Unknown language');
+    $pdo->prepare("UPDATE cellar_members SET language = ? WHERE user_id = ?")->execute([$lang, $uid]);
+    out(['language' => $lang]);
 
 case 'delete':
     $pass = $b['password'] ?? '';

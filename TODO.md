@@ -18,7 +18,10 @@
 - [x] Add bottles: find wine or create new → vintage/NV, qty, size, place, price, vendor, date
 - [x] Drunk history (by month), places (add / edit / delete), log out
 - [ ] Old hashed files pile up in `cellar/app/assets/` on the server — clear by hand now and then
-- [ ] Danish UI text? (currently English)
+- [x] Danish UI text: Danish + English, More → Language (automatic = phone/browser language), flag `language` (2026-12-18)
+- [ ] Language, later: mails from the server (sign-up, invites, reset) and Gemini's own sentences (voice replies, scan notes) are
+      still English; iOS permission texts (camera/mic) need a `da.lproj/InfoPlist.strings`; region names on the maps stay as in the manifest
+- [ ] Language: retire the `language` flag once Peter has tried it; then make the logged-out screens follow the device language too
 - [x] Edit wine details from the wine page ("About this wine" → Edit: producer, name, style, origin, grapes; a new vintage year moves your bottles)
 - [x] "Picked the wrong wine? Move my bottles" on the wine page: search the right wine (or add a new one), bottles + history + note + rating move; nothing changes for other users
 - [ ] Clean-up: catalogue wines/producers left with no bottles, notes or watchers after a fix (e.g. a typo'd duplicate) — admin list or periodic sweep

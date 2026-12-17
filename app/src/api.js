@@ -2,6 +2,7 @@
 // page origin is capacitor://localhost, so relative URLs would not reach the server.
 // Override at build time with VITE_API_BASE (used for local testing).
 import { saveSession } from './native.js';
+import { t } from './i18n.js';
 
 const BASE = (import.meta.env.VITE_API_BASE || 'https://labanos.dk/cellar').replace(/\/$/, '');
 const KEY = 'cellar_session';
@@ -41,7 +42,7 @@ async function call(method, path, { query, body } = {}, retried = false) {
   try {
     res = await fetch(url, { method: realMethod, headers, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new ApiError(0, 'Can’t reach the server. Check your connection and try again.');
+    throw new ApiError(0, t('Can’t reach the server. Check your connection and try again.'));
   }
   let data = null;
   try { data = await res.json(); } catch {}
@@ -49,9 +50,10 @@ async function call(method, path, { query, body } = {}, retried = false) {
     if (res.status === 401 && path !== 'auth.php' && path !== 'account.php') onUnauthorized();
     if (res.status === 403 && data?.reason === 'ai_consent' && onNeedsConsent && !retried) {
       if (await onNeedsConsent()) return call(method, path, { query, body }, true);
-      throw new ApiError(403, 'That needs Google Gemini, which you haven’t allowed. You can allow it under More → Account & privacy.', data);
+      throw new ApiError(403, t('That needs Google Gemini, which you haven’t allowed. You can allow it under More → Account & privacy.'), data);
     }
-    throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data);
+    // Server messages are English; the ones in the dictionary are shown in the app's language.
+    throw new ApiError(res.status, data?.error ? t(data.error) : t('Request failed ({status})', { status: res.status }), data);
   }
   return data;
 }
@@ -64,6 +66,7 @@ export const api = {
   // Own account (me.php): AI consent, account info and deleting the account.
   account: () => call('GET', 'me.php'),
   setAiConsent: (consent) => call('POST', 'me.php', { body: { action: 'ai_consent', consent } }),
+  setLanguage: (language) => call('POST', 'me.php', { body: { action: 'language', language } }),
   deleteAccount: (password) => call('POST', 'me.php', { body: { action: 'delete', password } }),
 
   // Sign-up, approval and password reset (account.php — no session needed).
