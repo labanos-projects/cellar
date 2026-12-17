@@ -8,6 +8,7 @@ import '../whisky.css';
 import { shrinkPhoto } from '../photo.js';
 import { watchSheet } from '../watch.js';
 import { hasAiConsent, aiConsentBlock } from '../consent.js';
+import { t, tn } from '../i18n.js';
 
 // Scan mode: photo → Gemini reads the label → confirm → saved → next bottle.
 // Built for entering a whole cellar in one go: the currency sticks
@@ -56,61 +57,61 @@ export async function scanView(root) {
       onclick: (e) => {
         store.set(KIND_KEY, k);
         for (const b of e.target.parentNode.children) { const on = b === e.target; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-      } }, label);
-    return h('div', { class: 'seg scan-kind', role: 'group', 'aria-label': 'What are you scanning?' }, btn('wine', 'Wine'), btn('spirit', 'Whisky'));
+      } }, t(label));
+    return h('div', { class: 'seg scan-kind', role: 'group', 'aria-label': t('What are you scanning?') }, btn('wine', 'Wine'), btn('spirit', 'Whisky'));
   };
 
   const header = () => h('header', { class: 'top top-back' },
-    h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': 'Back' }, '‹'),
-    h('div', {}, h('h1', { class: 'title' }, watchMode ? 'Watch a wine' : browseMode ? 'Found online' : byText ? 'Look up a wine' : 'Scan labels'),
-      h('p', { class: 'subtitle' }, sessionCount ? `${sessionCount} added this session` : byText ? 'Found with Google search.' : 'Photograph the front label, straight on.')));
+    h('button', { class: 'back', onclick: () => go('/add'), 'aria-label': t('Back') }, '‹'),
+    h('div', {}, h('h1', { class: 'title' }, t(watchMode ? 'Watch a wine' : browseMode ? 'Found online' : byText ? 'Look up a wine' : 'Scan labels')),
+      h('p', { class: 'subtitle' }, sessionCount ? t('{n} added this session', { n: sessionCount }) : byText ? t('Found with Google search.') : t('Photograph the front label, straight on.'))));
 
-  const shootButtons = (primaryLabel = 'Take photo') => h('div', { class: 'shoot' },
+  const shootButtons = (primaryLabel = t('Take photo')) => h('div', { class: 'shoot' },
     kindSwitch(),
     h('button', { class: 'btn btn-primary btn-wide btn-shoot', type: 'button', onclick: () => camera.click() },
       cameraIcon(), primaryLabel),
-    h('button', { class: 'link', type: 'button', onclick: () => library.click() }, 'Choose from photos'));
+    h('button', { class: 'link', type: 'button', onclick: () => library.click() }, t('Choose from photos')));
 
   const idle = () => mount(body,
     h('div', { class: 'scan-intro' },
       h('div', { class: 'scan-frame', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'), h('span')),
-      h('p', { class: 'hint' }, 'Fill the frame with the label. Good light, no glare. One bottle per photo.')),
+      h('p', { class: 'hint' }, t('Fill the frame with the label. Good light, no glare. One bottle per photo.'))),
     shootButtons());
 
   async function readText(text) {
     mount(body, h('div', { class: 'scan-reading' },
       h('p', { class: 'quote' }, `“${text}”`),
-      h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking it up…')));
+      h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), t('Looking it up…'))));
     try {
       review(await api.lookUp(text), null);
     } catch (e) {
       mount(body, h('p', { class: 'quote' }, `“${text}”`), h('div', { class: 'scan-error' }, h('p', { class: 'form-error' }, e.message),
-        h('a', { class: 'btn btn-primary btn-wide', href: '#/add' }, 'Search again'), shootButtons('Scan the label instead')));
+        h('a', { class: 'btn btn-primary btn-wide', href: '#/add' }, t('Search again')), shootButtons(t('Scan the label instead'))));
     }
   }
 
   async function read(file) {
     let shot;
     try { shot = await shrinkPhoto(file); }
-    catch { mount(body, errorBox('That file isn’t a photo this browser can open.')); return; }
+    catch { mount(body, errorBox(t('That file isn’t a photo this browser can open.'))); return; }
     lastShot = shot;
     readShot(shot, scanKind());
   }
 
   async function readShot(shot, kind) {
     mount(body, h('div', { class: 'scan-reading' },
-      h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }),
-      h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Reading the label…')));
+      h('img', { class: 'scan-photo', src: shot.previewUrl, alt: t('Your photo') }),
+      h('p', { class: 'reading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), t('Reading the label…'))));
     try {
       const res = await api.scan(shot.base64, has('whisky') ? kind : null);
       review(res, shot.previewUrl, has('whisky') ? kind : null);
     } catch (e) {
-      mount(body, h('img', { class: 'scan-photo', src: shot.previewUrl, alt: 'Your photo' }), errorBox(e.message));
+      mount(body, h('img', { class: 'scan-photo', src: shot.previewUrl, alt: t('Your photo') }), errorBox(e.message));
     }
   }
 
   function errorBox(msg) {
-    return h('div', { class: 'scan-error' }, h('p', { class: 'form-error' }, msg), shootButtons('Try another photo'));
+    return h('div', { class: 'scan-error' }, h('p', { class: 'form-error' }, msg), shootButtons(t('Try another photo')));
   }
 
   function review({ label, matches, photo_url }, previewUrl, scannedAs = null) {
@@ -118,11 +119,11 @@ export async function scanView(root) {
     // as the right kind, so the kind-specific fields (bottling details / drinking window) get filled.
     const other = scannedAs && label.kind !== scannedAs && lastShot ? label.kind : null;
     const rescan = other ? h('p', { class: 'scan-note conf-medium' },
-      `This looks like ${other === 'spirit' ? 'a whisky' : 'a wine'}. `,
+      other === 'spirit' ? t('This looks like a whisky. ') : t('This looks like a wine. '),
       h('button', { type: 'button', class: 'link', onclick: () => { store.set(KIND_KEY, other); readShot(lastShot, other); } },
-        `Read it again as ${other === 'spirit' ? 'whisky' : 'wine'}`)) : null;
+        other === 'spirit' ? t('Read it again as whisky') : t('Read it again as wine'))) : null;
     const err = h('p', { class: 'form-error', role: 'alert' });
-    const field = (label_, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label_), input);
+    const field = (label_, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, t(label_)), input);
     const said = label.said || null;
     const best = matches[0];
     let choice = best && best.score >= 85 ? String(best.wine_id) : 'new';
@@ -137,11 +138,11 @@ export async function scanView(root) {
       appellation: h('input', { value: label.appellation }),
       classification: h('input', { value: label.classification }),
       grapes: h('input', { value: label.grapes.join(', ') }),
-      bottler: h('input', { value: label.bottler || '', placeholder: 'Leave empty if the distillery bottled it', autocomplete: 'off' }),
+      bottler: h('input', { value: label.bottler || '', placeholder: t('Leave empty if the distillery bottled it'), autocomplete: 'off' }),
       spirit_type: h('input', { value: label.spirit_type || '', list: 'scan-spirit-types', placeholder: 'Single malt', autocomplete: 'off' }),
     };
     // Whisky (behind the flag): distillery instead of producer, bottler + type instead of appellation/classification/grapes.
-    const producerLabel = h('span', {}, 'Producer'), nameLabel = h('span', {}, 'Wine');
+    const producerLabel = h('span', {}, t('Producer')), nameLabel = h('span', {}, t('Wine'));
     const appellationField = field('Appellation', w.appellation);
     const wineOnly = [appellationField, h('div', { class: 'grid-2' }, field('Classification', w.classification), field('Grapes', w.grapes))];
     const spiritOnly = [h('div', { class: 'grid-2' }, field('Bottled by', w.bottler), field('Type', w.spirit_type))];
@@ -150,7 +151,7 @@ export async function scanView(root) {
       h('div', { class: 'grid-2' }, field('Style', w.style), field('Country', w.country)),
       h('div', { class: 'grid-2' }, field('Region', w.region), appellationField),
       wineOnly[1], ...spiritOnly,
-      h('datalist', { id: 'scan-spirit-types' }, SPIRIT_TYPES.map((t) => h('option', { value: t }))));
+      h('datalist', { id: 'scan-spirit-types' }, SPIRIT_TYPES.map((x) => h('option', { value: x }))));
     w.style.addEventListener('change', () => sync());
 
     const opt = (value, title, sub, style) => h('label', { class: `pick${choice === value ? ' on' : ''}` },
@@ -158,15 +159,16 @@ export async function scanView(root) {
         onchange: () => { choice = value; sync(); } }),
       capsule(style),
       h('span', { class: 'pick-text' }, h('span', { class: 'pick-title' }, title), h('small', {}, sub)));
-    const noun = label.kind === 'spirit' && has('whisky') ? 'whisky' : 'wine';
-    const whichLabel = h('span', {}, `Which ${noun} is this?`);
-    const picks = h('div', { class: 'picks', role: 'radiogroup', 'aria-label': `Which ${noun} is this?` },
+    const isWhisky = label.kind === 'spirit' && has('whisky');
+    const whichText = (sp) => (sp ? t('Which whisky is this?') : t('Which wine is this?'));
+    const whichLabel = h('span', {}, whichText(isWhisky));
+    const picks = h('div', { class: 'picks', role: 'radiogroup', 'aria-label': whichText(isWhisky) },
       matches.map((m) => opt(String(m.wine_id), `${m.producer_name} ${m.name}`,
-        m.in_cellar ? `In your cellar · ${m.in_cellar} ${m.in_cellar === 1 ? 'bottle' : 'bottles'}`
-          : isSp(m) ? 'Known whisky — check the bottling below'
-          : m.vintage ? 'Known wine, this vintage too' : 'Known wine — details already filled in', m.style)),
-      opt('new', matches.length ? `A different ${noun}` : `${label.producer} ${label.wine_name}`.trim() || `New ${noun}`,
-        matches.length ? `Add it as a new ${noun}` : `New ${noun} — check the details below`, label.style));
+        m.in_cellar ? tn(m.in_cellar, 'In your cellar · {n} bottle', 'In your cellar · {n} bottles')
+          : isSp(m) ? t('Known whisky — check the bottling below')
+          : m.vintage ? t('Known wine, this vintage too') : t('Known wine — details already filled in'), m.style)),
+      opt('new', matches.length ? t(isWhisky ? 'A different whisky' : 'A different wine') : `${label.producer} ${label.wine_name}`.trim() || t(isWhisky ? 'New whisky' : 'New wine'),
+        t(matches.length ? (isWhisky ? 'Add it as a new whisky' : 'Add it as a new wine') : (isWhisky ? 'New whisky — check the details below' : 'New wine — check the details below')), label.style));
     // Is the chosen (or new) bottle a whisky? Only when the whisky flag is on; otherwise everything stays wine.
     function isSp(m) { return has('whisky') && (m.kind === 'spirit' || m.style === 'whisky'); }
     const spirit = () => {
@@ -182,11 +184,11 @@ export async function scanView(root) {
       const sp = spirit();
       if (winBox) { winBox.hidden = !!hasWindow || sp; }
       // Wine ⇄ whisky: labels, which fields show, the vintage vs. the bottling, bottle sizes.
-      producerLabel.textContent = sp ? 'Distillery' : 'Producer';
-      nameLabel.textContent = sp ? 'Name' : 'Wine';
+      producerLabel.textContent = sp ? t('Distillery') : t('Producer');
+      nameLabel.textContent = sp ? t('Name') : t('Wine');
       for (const el of wineOnly) el.hidden = sp;
       for (const el of spiritOnly) el.hidden = !sp;
-      whichLabel.textContent = `Which ${sp ? 'whisky' : 'wine'} is this?`;
+      whichLabel.textContent = whichText(sp);
       vintageRow.hidden = sp; relBox.hidden = !sp;
       year.required = !sp && !nv.checked;
       setSizes(sp);
@@ -195,14 +197,14 @@ export async function scanView(root) {
     // ── This bottle ──────────────────────────────────────────────────────
     const nv = h('input', { type: 'checkbox', checked: label.is_non_vintage || (!label.vintage && label.kind === 'spirit') });
     const year = h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: new Date().getFullYear() + 1,
-      value: label.vintage || '', required: !nv.checked, disabled: nv.checked, placeholder: 'Year' });
+      value: label.vintage || '', required: !nv.checked, disabled: nv.checked, placeholder: t('Year') });
     nv.addEventListener('change', () => { year.disabled = nv.checked; year.required = !nv.checked; });
-    const vintageRow = h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, 'Non-vintage')));
+    const vintageRow = h('div', { class: 'grid-2 align-end' }, field('Vintage', year), h('label', { class: 'check' }, nv, h('span', {}, t('Non-vintage'))));
     // Whisky: the bottling (distilled/bottled year, age, strength, cask), filled from the label.
     // The server reuses a known bottling with the same details, so a match doesn't make a duplicate.
     const rel = releaseFields({ vintage: label.vintage, bottled_year: label.bottled_year, age_years: label.age_years,
       alcohol_pct: label.alcohol_pct, cask: label.cask, cask_no: label.cask_no, edition: label.edition });
-    const relBox = h('div', { class: 'field release-new', hidden: true }, h('span', {}, 'This bottling'), rel.el);
+    const relBox = h('div', { class: 'field release-new', hidden: true }, h('span', {}, t('This bottling')), rel.el);
     // Wine: the vintage year. Whisky: the bottling fields. Same shape for addBottles and ensureVintage.
     const which = () => spirit() ? rel.values() : { vintage: nv.checked ? 0 : Number(year.value) };
     const whichLabelText = (v) => spirit() ? releaseLabel(v) : vintageLabel(v.vintage);
@@ -211,8 +213,8 @@ export async function scanView(root) {
     const qtyOut = h('output', { class: 'qty-val' }, '1');
     const setQty = (n) => { qty = Math.min(120, Math.max(1, n)); qtyOut.textContent = String(qty); price.update(); };
     const stepper = h('div', { class: 'stepper' },
-      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': 'One less' }, '−'), qtyOut,
-      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': 'One more' }, '+'),
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty - 1), 'aria-label': t('One less') }, '−'), qtyOut,
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => setQty(qty + 1), 'aria-label': t('One more') }, '+'),
       h('button', { type: 'button', class: 'link', onclick: () => setQty(6) }, '6'),
       h('button', { type: 'button', class: 'link', onclick: () => setQty(12) }, '12'));
 
@@ -229,7 +231,7 @@ export async function scanView(root) {
     const currency = h('select', { onchange: (e) => store.set(CUR_KEY, e.target.value) },
       ['DKK', 'EUR', 'SEK', 'NOK', 'USD', 'GBP', 'CHF'].map((c) => h('option', { value: c, selected: c === (said?.price && said.currency ? said.currency : (store.get(CUR_KEY) || 'DKK')) }, c)));
     const price = purchasePrice(() => qty, currency, { value: said?.price ?? '', total: said?.price_for === 'total' });
-    const vendor = h('input', { placeholder: 'Optional', autocomplete: 'off', value: said?.vendor || '' });
+    const vendor = h('input', { placeholder: t('Optional'), autocomplete: 'off', value: said?.vendor || '' });
     const startQty = said?.qty || (said ? hintQty : 0);
     if (startQty) setQty(startQty);
 
@@ -237,31 +239,31 @@ export async function scanView(root) {
     let found = null;
     const useFound = h('input', { type: 'checkbox', checked: true });
     const foundBox = previewUrl ? null : h('div', { class: 'found-pic' },
-      h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking for a picture of the label…'));
+      h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), t('Looking for a picture of the label…')));
     const lookForPicture = () => {
       found = null;
-      mount(foundBox, h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Looking for a picture of the label…'));
+      mount(foundBox, h('p', { class: 'searching' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), t('Looking for a picture of the label…')));
       const none = (msg) => { found = null; mount(foundBox, h('p', { class: 'searching' }, msg, ' ',
-        h('button', { class: 'link', type: 'button', onclick: lookForPicture }, 'Try again'))); };
+        h('button', { class: 'link', type: 'button', onclick: lookForPicture }, t('Try again')))); };
       api.findLabel({ producer: label.producer, wine: label.wine_name, vintage: label.vintage, appellation: label.appellation,
         region: label.region, country: label.country })
         .then((r) => {
-          if (!r.image_url || !/^https?:/i.test(r.image_url)) { none('No picture found online.'); return; }
+          if (!r.image_url || !/^https?:/i.test(r.image_url)) { none(t('No picture found online.')); return; }
           found = r;
           mount(foundBox,
-            linkedImg(r.image_url, 'found-img', () => none('The picture didn’t load.')),
+            linkedImg(r.image_url, 'found-img', () => none(t('The picture didn’t load.'))),
             h('label', { class: 'check found-use' }, useFound,
-              h('span', {}, 'Use this picture until I take my own', h('small', {}, `From ${r.credit_host} — linked, not copied`))));
+              h('span', {}, t('Use this picture until I take my own'), h('small', {}, t('From {host} — linked, not copied', { host: r.credit_host })))));
         })
-        .catch(() => none('Couldn’t look for a picture.'));
+        .catch(() => none(t('Couldn’t look for a picture.')));
     };
     if (foundBox) lookForPicture();
 
     const useWin = h('input', { type: 'checkbox', checked: true });
     const winBox = label.drink_from || label.drink_until
       ? h('label', { class: 'check window-suggest' }, useWin,
-          h('span', {}, `Use suggested drinking window ${label.drink_from || '?'}–${label.drink_until || '?'}`,
-            h('small', {}, previewUrl ? 'An estimate from the label; you can edit it later.' : 'An estimate; you can edit it later.')))
+          h('span', {}, t('Use suggested drinking window {from}–{until}', { from: label.drink_from || '?', until: label.drink_until || '?' }),
+            h('small', {}, previewUrl ? t('An estimate from the label; you can edit it later.') : t('An estimate; you can edit it later.'))))
       : null;
 
     // The chosen catalogue wine, or the new one created from the fields above.
@@ -310,14 +312,14 @@ export async function scanView(root) {
       const box = form.querySelector('.buy-box');
       if (!box?.hidden) return;
       e.preventDefault(); box.hidden = false;
-      btn.className = 'btn btn-primary btn-wide'; btn.textContent = 'Add to cellar';
+      btn.className = 'btn btn-primary btn-wide'; btn.textContent = t('Add to cellar');
       watchBtn.className = 'btn btn-ghost btn-wide';
       box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } }, watchMode ? 'Add to cellar instead' : 'Add to cellar');
+    } }, watchMode ? t('Add to cellar instead') : t('Add to cellar'));
     // Watch instead of buying: makes sure the wine and vintage exist, then asks which vintage(s) and a target price.
     const watchBtn = h('button', { class: `btn ${watchMode ? 'btn-primary' : 'btn-ghost'} btn-wide`, type: 'button', onclick: async () => {
       err.textContent = '';
-      if (!spirit() && !nv.checked && !year.value) { err.textContent = 'Add the vintage, or tick Non-vintage.'; year.focus(); return; }
+      if (!spirit() && !nv.checked && !year.value) { err.textContent = t('Add the vintage, or tick Non-vintage.'); year.focus(); return; }
       watchBtn.disabled = true;
       try {
         const w_ = which();
@@ -328,9 +330,9 @@ export async function scanView(root) {
         watchSheet({ wineId, name: wineName, vintageId: vt.id, vintage, onDone: () => go('/watch') });
       } catch (ex) { err.textContent = ex.message; }
       finally { watchBtn.disabled = false; }
-    } }, watchMode ? 'Add to watchlist' : browseMode ? 'Watch it' : 'Watch instead');
+    } }, watchMode ? t('Add to watchlist') : browseMode ? t('Watch it') : t('Watch instead'));
     const form = h('form', { class: 'form', onsubmit: async (e) => {
-      e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
+      e.preventDefault(); err.textContent = ''; btn.disabled = true; btn.textContent = t('Saving…');
       try {
         const w_ = which();
         const { wineId, wineName } = await resolveWine();
@@ -342,22 +344,22 @@ export async function scanView(root) {
         sessionCount += qty;
         saved({ name: wineName, what: whichLabelText(w_), qty, vintageId: res.vintage_id, previewUrl });
       } catch (ex) {
-        err.textContent = ex.message; btn.disabled = false; btn.textContent = 'Add to cellar';
+        err.textContent = ex.message; btn.disabled = false; btn.textContent = t('Add to cellar');
       }
     } },
       h('div', { class: `scan-head${previewUrl ? '' : ' no-photo'}` },
         previewUrl ? h('img', { class: 'scan-thumb', src: previewUrl, alt: '' }) : null,
         h('div', {},
-          h('p', { class: 'producer' }, label.producer || 'Unknown producer'),
-          h('p', { class: 'wine-name' }, label.wine_name || 'Unknown wine'),
+          h('p', { class: 'producer' }, label.producer || t('Unknown producer')),
+          h('p', { class: 'wine-name' }, label.wine_name || t('Unknown wine')),
           h('p', { class: 'meta' }, (label.kind === 'spirit'
-            ? [origin(label), label.age_years ? `${String(label.age_years).replace('.', ',')} yo` : null, label.bottled_year || label.vintage || null,
+            ? [origin(label), label.age_years ? t('{n} yo', { n: String(label.age_years).replace('.', ',') }) : null, label.bottled_year || label.vintage || null,
                label.alcohol_pct ? `${String(label.alcohol_pct).replace('.', ',')}%` : null]
-            : [origin(label), label.vintage ? String(label.vintage) : (label.is_non_vintage ? 'NV' : 'Vintage not found')]).filter(Boolean).join(', ')),
-          label.query ? h('p', { class: 'meta quote-small' }, `You said “${label.query}”`) : null)),
+            : [origin(label), label.vintage ? String(label.vintage) : (label.is_non_vintage ? t('NV') : t('Vintage not found'))]).filter(Boolean).join(', ')),
+          label.query ? h('p', { class: 'meta quote-small' }, t('You said “{q}”', { q: label.query })) : null)),
       label.confidence !== 'high' || label.notes
         ? h('p', { class: `scan-note conf-${label.confidence}` },
-            label.confidence === 'low' ? 'Hard to read — please check everything. ' : label.confidence === 'medium' ? 'Please check the details. ' : '',
+            label.confidence === 'low' ? t('Hard to read — please check everything. ') : label.confidence === 'medium' ? t('Please check the details. ') : '',
             label.notes)
         : null,
       rescan,
@@ -373,8 +375,8 @@ export async function scanView(root) {
       winBox,
       err, watchMode ? [watchBtn, btn] : [btn, watchBtn],
       previewUrl
-        ? h('button', { class: 'btn btn-ghost btn-wide', type: 'button', onclick: () => camera.click() }, 'Retake photo')
-        : h('a', { class: 'btn btn-ghost btn-wide', href: '#/add' }, 'Search again'));
+        ? h('button', { class: 'btn btn-ghost btn-wide', type: 'button', onclick: () => camera.click() }, t('Retake photo'))
+        : h('a', { class: 'btn btn-ghost btn-wide', href: '#/add' }, t('Search again')));
     mount(body, form);
     sync();
     window.scrollTo(0, 0);
@@ -385,11 +387,11 @@ export async function scanView(root) {
     mount(body, h('div', { class: `scan-saved${previewUrl ? '' : ' no-photo'}` },
       previewUrl ? h('img', { class: 'scan-thumb', src: previewUrl, alt: '' }) : null,
       h('div', {},
-        h('p', { class: 'saved-title' }, `Added ${n} × ${name} ${what}`),
-        h('a', { class: 'link', href: `#/v/${vintageId}` }, 'Open it'))),
-      previewUrl ? shootButtons('Scan next bottle') : h('a', { class: 'btn btn-primary btn-wide', href: '#/add' }, 'Add another'),
-      previewUrl ? h('a', { class: 'link link-center', href: '#/add' }, 'Search or speak instead') : shootButtons('Scan a label'),
-      h('a', { class: 'btn btn-ghost btn-wide', href: '#/' }, 'Done'));
+        h('p', { class: 'saved-title' }, t('Added {n} × {name} {what}', { n, name, what })),
+        h('a', { class: 'link', href: `#/v/${vintageId}` }, t('Open it')))),
+      previewUrl ? shootButtons(t('Scan next bottle')) : h('a', { class: 'btn btn-primary btn-wide', href: '#/add' }, t('Add another')),
+      previewUrl ? h('a', { class: 'link link-center', href: '#/add' }, t('Search or speak instead')) : shootButtons(t('Scan a label')),
+      h('a', { class: 'btn btn-ghost btn-wide', href: '#/' }, t('Done')));
     toast('Added to your cellar.');
   }
 
@@ -401,7 +403,7 @@ export async function scanView(root) {
 
 // A picture on someone else's site: loaded from there, no referrer sent, quietly hidden if it breaks.
 export function linkedImg(src, cls, onFail) {
-  return h('img', { class: cls, src, alt: 'Label', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: onFail });
+  return h('img', { class: cls, src, alt: t('Label'), loading: 'lazy', referrerpolicy: 'no-referrer', onerror: onFail });
 }
 
 function cameraIcon() {

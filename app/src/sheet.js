@@ -1,8 +1,9 @@
 import { h } from './dom.js';
+import { t } from './i18n.js';
 
 // Bottom sheet built on <dialog>: native focus trapping and Esc-to-close,
 // and it reads like a native action sheet once the app is wrapped.
-export function sheet(title, body, { confirm = 'Save', onConfirm, danger = false } = {}) {
+export function sheet(title, body, { confirm = t('Save'), onConfirm, danger = false } = {}) {
   const err = h('p', { class: 'form-error', role: 'alert' });
   const ok = h('button', { type: 'submit', class: `btn ${danger ? 'btn-danger' : 'btn-primary'}` }, confirm);
   const dlg = h('dialog', { class: 'sheet' });
@@ -11,12 +12,12 @@ export function sheet(title, body, { confirm = 'Save', onConfirm, danger = false
     e.preventDefault();
     err.textContent = ''; ok.disabled = true;
     try { await onConfirm(form); close(); }
-    catch (ex) { err.textContent = ex.message || 'That didn’t work.'; ok.disabled = false; }
+    catch (ex) { err.textContent = ex.message || t('That didn’t work.'); ok.disabled = false; }
   } },
     h('h2', { class: 'sheet-title' }, title),
     body, err,
     h('div', { class: 'sheet-actions' },
-      h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, 'Cancel'), ok));
+      h('button', { type: 'button', class: 'btn btn-ghost', onclick: close }, t('Cancel')), ok));
   dlg.append(form);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });

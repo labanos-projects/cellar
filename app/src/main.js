@@ -24,6 +24,7 @@ import { signupView, forgotView, confirmView, approveView, resetView } from './v
 import { openAssistant } from './assistant.js';
 import { offerPhoto } from './photolink.js';
 import { startNative } from './native.js';
+import { t, refreshLang } from './i18n.js';
 
 // Hash routing: works the same on a web host, from a file and in Capacitor.
 const routes = [
@@ -94,6 +95,7 @@ const hashNow = () => location.hash || '#/';
 const toTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
 function render() {
+  refreshLang();   // after a login, a flag change or a new choice under More → Language
   const [pubPath, qs] = location.hash.replace(/^#/, '').split('?');
   if (PUBLIC[pubPath]) {
     window.scrollTo(0, 0);
@@ -102,7 +104,7 @@ function render() {
   }
   // An invite link (or an assistant's photo link) opened while logged out: log in first, then land on it.
   if (!session.get()?.token) { mount(app, loginView({ onLogin: () => { if (pubPath !== '/friend' && !/^\/v\/\d+$/.test(pubPath)) go('/'); render(); },
-    note: pubPath === '/friend' ? 'Log in to answer the friend invite. New here? Request access first, then open the link again.' : null })); return; }
+    note: pubPath === '/friend' ? t('Log in to answer the friend invite. New here? Request access first, then open the link again.') : null })); return; }
   // Just logged in (or an older session): fetch flags + admin status, redraw when they arrive.
   if (!Array.isArray(session.get().features)) refreshFeatures(render, { force: true });
   const path = pubPath || '/';
@@ -115,14 +117,14 @@ function render() {
   const tabLink = ([key, href, label, d]) =>
     h('a', { href, class: `tab${key === tab ? ' active' : ''}`, 'aria-current': key === tab ? 'page' : false,
       onclick: (e) => { if (hashNow() === href) { e.preventDefault(); toTop(); } else restoreNext = true; } },
-      icon(d), h('span', {}, label));
+      icon(d), h('span', {}, t(label)));
   // Middle: the camera opens label scanning (Add screens count as its tab). Voice (add, drink or find
   // by speaking) is the second tab and opens the assistant sheet from any screen.
-  const nav = h('nav', { class: 'tabs with-mic', 'aria-label': 'Main' },
+  const nav = h('nav', { class: 'tabs with-mic', 'aria-label': t('Main') },
     tabLink(TABS[0]),
-    h('button', { type: 'button', class: 'tab tab-btn', 'aria-label': 'Voice: add, drink or find',
-      onclick: async () => { if (await ensureAiConsent()) openAssistant({ onChange: render }); } }, icon(MIC), h('span', {}, 'Voice')),
-    h('div', { class: 'tab-mic' }, h('a', { href: '#/scan', class: tab === 'add' ? 'active' : '', 'aria-label': 'Scan a label',
+    h('button', { type: 'button', class: 'tab tab-btn', 'aria-label': t('Voice: add, drink or find'),
+      onclick: async () => { if (await ensureAiConsent()) openAssistant({ onChange: render }); } }, icon(MIC), h('span', {}, t('Voice'))),
+    h('div', { class: 'tab-mic' }, h('a', { href: '#/scan', class: tab === 'add' ? 'active' : '', 'aria-label': t('Scan a label'),
       'aria-current': tab === 'add' ? 'page' : false }, icon(CAMERA))),
     TABS.slice(1).map(tabLink));
   // Remember where we were on the page we're leaving; a redraw of the same page (e.g. new feature flags) keeps its place.
@@ -141,8 +143,8 @@ function render() {
     if (restore && hashNow() === here) window.scrollTo(0, restore);
     if (wantPhoto) offerPhoto(Number(params[0]), render);
   }).catch((e) => {
-    mount(main, h('div', { class: 'empty' }, h('p', {}, e.message || 'Something went wrong.'),
-      h('button', { class: 'btn', onclick: render }, 'Try again')));
+    mount(main, h('div', { class: 'empty' }, h('p', {}, e.message || t('Something went wrong.')),
+      h('button', { class: 'btn', onclick: render }, t('Try again'))));
   });
 }
 

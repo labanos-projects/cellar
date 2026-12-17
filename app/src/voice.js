@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Records what you say and hands back a small WAV for Gemini to listen to.
 // No live transcript and no stop-on-silence: you talk at your own pace and tap when done.
 // Gemini hears the audio together with your own cellar list, so foreign wine names spoken
@@ -14,7 +16,7 @@ export async function startRecording({ onTick, onLimit } = {}) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
   } catch (e) {
-    throw new Error(e?.name === 'NotAllowedError' ? 'Allow the microphone for this site to use voice.' : 'Couldn’t start the microphone.');
+    throw new Error(e?.name === 'NotAllowedError' ? t('Allow the microphone for this site to use voice.') : t('Couldn’t start the microphone.'));
   }
   const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -54,7 +56,7 @@ export async function startRecording({ onTick, onLimit } = {}) {
           cleanup();
           const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
           const secs = seconds();
-          if (secs < 0.6 || blob.size < 1000) { reject(new Error('That was very short — tap the mic and try again.')); return; }
+          if (secs < 0.6 || blob.size < 1000) { reject(new Error(t('That was very short — tap the mic and try again.'))); return; }
           try { resolve({ ...(await toWav(blob)), seconds: secs }); }
           catch {
             // Couldn't decode in the browser: send the recording as it is.

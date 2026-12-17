@@ -385,6 +385,9 @@ function run_migrations($pdo) {
     // When the member said yes to sending label photos, voice recordings and look-ups to Google Gemini
     // (Apple guideline 5.1.2(i): ask before sharing personal data with a third-party AI). NULL = not (yet).
     add_column_if_missing($pdo, 'cellar_members', 'ai_consent_at', 'DATETIME NULL');
+
+    // App language chosen by the member ('da', 'en'). NULL = follow the phone/browser (English if not supported).
+    add_column_if_missing($pdo, 'cellar_members', 'language', 'VARCHAR(5) NULL');
 }
 
 // Replace a unique key with a wider one, once (when its column list differs). One ALTER, so the

@@ -4,6 +4,13 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<!-- Languages the app has text for (src/i18n.js). Without this the web view reports English on every phone,
+	     so "Automatic" could never pick Danish. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>da</string>
+	</array>
 	<key>CFBundleDisplayName</key>
         <string>Cellar</string>
 	<key>CFBundleExecutable</key>

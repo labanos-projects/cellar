@@ -93,6 +93,17 @@ function require_user($pdo) {
 
 // AI consent: label photos, voice recordings and look-up text go to Google Gemini only after the member
 // said yes (me.php action=ai_consent). Endpoints that call Gemini start with require_ai_consent().
+// Languages the app has text for (app/src/i18n.js). The member's choice; NULL = follow the device.
+const APP_LANGUAGES = ['da', 'en'];
+function member_language($pdo, $user_id) {
+    try {
+        $q = $pdo->prepare("SELECT language FROM cellar_members WHERE user_id = ?");
+        $q->execute([$user_id]);
+        $l = $q->fetchColumn();
+        return in_array($l, APP_LANGUAGES, true) ? $l : null;
+    } catch (Throwable $e) { return null; }
+}
+
 function ai_consent_on($pdo, $user_id) {
     try {
         $q = $pdo->prepare("SELECT ai_consent_at IS NOT NULL FROM cellar_members WHERE user_id = ?");

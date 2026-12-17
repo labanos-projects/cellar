@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Tiny DOM builder. Text always goes in as text nodes (never innerHTML),
 // so data from the API can't inject markup.
 //   h('button', { class: 'btn', onclick: fn }, 'Save')
@@ -48,7 +50,7 @@ export function debounce(fn, ms = 250) {
 // Wraps a search input with a clear (×) button that shows while there is text.
 // Clearing fires an 'input' event, so the field's own handler runs as if the user had deleted the text.
 export function clearable(input) {
-  const btn = h('button', { type: 'button', class: 'search-clear', 'aria-label': 'Clear search', hidden: !input.value,
+  const btn = h('button', { type: 'button', class: 'search-clear', 'aria-label': t('Clear search'), hidden: !input.value,
     onclick: () => {
       input.value = '';
       input.dispatchEvent(new Event('input', { bubbles: true }));
