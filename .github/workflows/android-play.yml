@@ -7,7 +7,8 @@ name: Android build → Google Play
 #
 # Needs (org- or repo-level secrets):
 #   ANDROID_KEYSTORE_BASE64    – the upload keystore (cellar-upload.jks), base64-encoded (alias `upload`)
-#   ANDROID_KEYSTORE_PASSWORD  – its password (also the key's password)
+#   ANDROID_KEYSTORE_PASSWORD  – its password (also the key's password); line breaks/edge spaces are ignored
+#   Pull-request runs only check that it builds: no signing, no .aab artifact.
 # Optional — upload straight to the Play Console instead of downloading the .aab from the run:
 #   PLAY_SERVICE_ACCOUNT_JSON  – JSON key of a Google Cloud service account invited in Play Console
 #                                (Users and permissions) with "Release to testing tracks" for Cellar.
@@ -106,17 +107,30 @@ jobs:
         if: env.HAS_KEY == 'true' && env.RELEASE == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
           chmod 600 "$RUNNER_TEMP/upload.jks"
+          # `echo "$PASS" | pbcopy` copies a trailing newline into the secret: strip line breaks and edge spaces.
+          PW=$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+          echo "::add-mask::$PW"
+          if ! keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$PW" -alias upload > /dev/null 2>&1; then
+            if keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$PW" > /dev/null 2>&1; then
+              echo "::error::The keystore opens, but has no key called 'upload'. Keys in it:"
+              keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$PW" | grep -i entry || true
+            else
+              echo "::error::ANDROID_KEYSTORE_PASSWORD does not open the keystore in ANDROID_KEYSTORE_BASE64 (wrong password, or the two secrets come from different keystores). Set both secrets again from the same cellar-upload.jks."
+            fi
+            exit 1
+          fi
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$PW" >> "$GITHUB_ENV"
 
       - name: Build app bundle
         working-directory: app/android
         env:
           ANDROID_VERSION_CODE: ${{ steps.ver.outputs.code }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: upload
         run: |
           chmod +x gradlew
