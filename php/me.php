@@ -114,6 +114,7 @@ case 'delete':
         ["DELETE FROM cellar_signups WHERE email = ? OR user_id = ?", [$email, $uid]],
         ["DELETE FROM cellar_tokens WHERE purpose = 'reset' AND ref_id = ?", [$uid]],
         ["DELETE FROM cellar_scan_log WHERE user_id = ?", [$uid]],
+        ["DELETE FROM cellar_feedback WHERE user_id = ?", [$uid]],
         ["DELETE FROM cellar_feature_users WHERE user_id = ?", [$uid]],
         ["DELETE FROM cellar_sessions WHERE user_id = ?", [$uid]],
         ["DELETE FROM cellar_members WHERE user_id = ?", [$uid]],

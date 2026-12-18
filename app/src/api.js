@@ -65,6 +65,7 @@ export const api = {
 
   // Own account (me.php): AI consent, account info and deleting the account.
   account: () => call('GET', 'me.php'),
+  feedback: (body) => call('POST', 'feedback.php', { body }),
   setAiConsent: (consent) => call('POST', 'me.php', { body: { action: 'ai_consent', consent } }),
   setLanguage: (language) => call('POST', 'me.php', { body: { action: 'language', language } }),
   deleteAccount: (password) => call('POST', 'me.php', { body: { action: 'delete', password } }),

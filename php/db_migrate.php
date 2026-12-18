@@ -325,6 +325,19 @@ function run_migrations($pdo) {
         CONSTRAINT fk_myr_vintage FOREIGN KEY (vintage_id) REFERENCES cellar_vintages(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // Feedback sent from the app (feedback.php): the text and device details; the screenshot is only mailed.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cellar_feedback (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        user_id         INT NULL,
+        created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        message         TEXT NOT NULL,
+        context         TEXT NULL COMMENT 'JSON: app version, build, OS, device …',
+        has_screenshot  TINYINT(1) NOT NULL DEFAULT 0,
+        app_version     VARCHAR(20) NULL,
+        platform        VARCHAR(10) NULL,
+        KEY idx_fb_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     // One row per scan.php request (photo or typed/spoken look-up): where the time went, Gemini status codes,
     // retries and tokens, and how it ended. For "how is scanning doing" — no Gemini calls of its own.
     // A saved bottle can be traced back through photo_url (= cellar_bottles.photo_url / label_image_url).

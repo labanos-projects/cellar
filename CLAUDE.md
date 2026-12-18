@@ -124,6 +124,12 @@ Auth:
 - **Privacy policy**: `app/public/privacy.html` → `https://labanos.dk/cellar/app/privacy.html` (also bundled in the iOS app);
   linked from login, sign-up, the consent sheet and Account & privacy. Update it (and its date) when data handling changes.
 
+- **Feedback** (2026-12-18): More → **Send feedback** (`views/feedback.js`, ungated) → `POST feedback.php {message, screenshot?, context}`.
+  Context comes from the app: version + native build (`appBuild()` in native.js), platform, `@capacitor/device` (OS, version, make, model,
+  emulator, web view — works on the web from the user agent), language, screen size, last route (`sessionStorage.cellar_last_route`, set in
+  main.js). The server mails `CELLAR_ADMIN_EMAIL` (Reply-To = member) with the screenshot as an attachment (`send_mail(…, $attachments)`
+  in mail_lib.php, multipart/mixed) and keeps a row in `cellar_feedback` (no screenshot). ≤10/hour per member. Listed in privacy.html and me.php.
+
 ## Fixing mistakes (wine page)
 - **Edit wine** (`views/editwine.js` → `wineSheet`, "About this wine" → Edit): typo fixes to the *shared* catalogue row
   (`PUT wines.php`). The sheet says how many other users own the wine (`others` from `GET wines.php?id`). Renaming the
@@ -170,7 +176,7 @@ Schema lives in `php/db_migrate.php` (idempotent `CREATE TABLE IF NOT EXISTS`; l
 changes as guarded `ALTER`s in try/catch, like di).
 
 ## Endpoints (see header comment in each file)
-`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php` · `oauth_revoke.php` · `me.php`
+`auth.php` · `account.php` · `wines.php` · `vintages.php` · `bottles.php` · `locations.php` · `scan.php` · `prices.php` · `watchlist.php` · `voice.php` · `label_image.php` · `photo.php` · `features.php` · `friends.php` · `shared.php` · `value.php` · `mcp.php` · `tokens.php` · `oauth_meta.php` · `oauth_register.php` · `oauth_authorize.php` · `oauth_token.php` · `oauth_revoke.php` · `me.php` · `feedback.php`
 
 ## Label scanning
 - App `#/scan`: phone camera via `<input capture>` → `src/photo.js` shrinks to 1456 px JPEG on the
