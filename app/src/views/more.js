@@ -1,7 +1,7 @@
 import { h, mount, toast } from '../dom.js';
 import { api, session, APP_VERSION } from '../api.js';
 import { isAdmin, has } from '../features.js';
-import { isNative, platform } from '../native.js';
+import { isNative, platform, appBuild } from '../native.js';
 import { sheet } from '../sheet.js';
 import { t, lang, LANGUAGES, deviceLanguage, refreshLang } from '../i18n.js';
 
@@ -34,7 +34,7 @@ export function moreView(root) {
       ...(has('language') ? [LANGUAGE_ITEM] : []), ...(isAdmin() ? ADMIN_ITEMS : [])].map(item)),
     h('section', { class: 'block account' },
       h('p', { class: 'hint' }, t('Logged in as {email}', { email: session.get()?.email || '' }), h('br'),
-        t('App version {v}', { v: APP_VERSION }), isNative ? ` · ${t(platform === 'ios' ? 'iOS app' : 'Android app')}` : ''),
+        t('App version {v}', { v: appBuild() ? `${APP_VERSION} (${appBuild()})` : APP_VERSION }), isNative ? ` · ${t(platform === 'ios' ? 'iOS app' : 'Android app')}` : ''),
       h('button', { class: 'btn btn-ghost', onclick: logout }, t('Log out'))));
 }
 
