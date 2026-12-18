@@ -116,7 +116,7 @@ Hybrid: the same `app/` build runs on the web and in the iOS app (`app/ios/`, se
 - [x] Account-deletion web page for Google (`delete-account.html`)
 - [ ] Peter: Play Console account + identity check, app, upload key secrets, first .aab uploaded by hand to Internal testing
 - [ ] First run on a real Android phone (camera, mic, back button, status bar, login kept after restart)
-- [ ] Optional: service account (`PLAY_SERVICE_ACCOUNT_JSON`) so CI uploads to the internal track itself
+- [x] Service account (`PLAY_SERVICE_ACCOUNT_JSON`): CI uploads to the internal track itself (first auto upload: build 111, 2026-12-18)
 - [ ] Before a public Play release: closed test with ≥12 testers opted in for 14 days in a row (new personal account rule)
 
 ## Later
