@@ -4,6 +4,7 @@ import { h, mount, go } from './dom.js';
 import { session, setUnauthorizedHandler, setConsentHandler } from './api.js';
 import { askAiConsent, ensureAiConsent } from './consent.js';
 import { accountView } from './views/account.js';
+import { feedbackView } from './views/feedback.js';
 import { loginView } from './views/login.js';
 import { cellarView } from './views/cellar.js';
 import { vintageView } from './views/vintage.js';
@@ -40,6 +41,7 @@ const routes = [
   [/^\/friend$/, friendAcceptView, 'more'],   // #/friend?t=… (invite link; the view reads t itself)
   [/^\/assistants$/, assistantsView, 'more'],
   [/^\/account$/, accountView, 'more'],
+  [/^\/feedback$/, feedbackView, 'more'],
   [/^\/insights$/, insightsView, 'cellar'],
   [/^\/map(?:\/([a-z]{2}|whisky)(?:\/([a-z0-9-]+))?)?$/, mapView, 'cellar'],
 ];
@@ -129,6 +131,7 @@ function render() {
     TABS.slice(1).map(tabLink));
   // Remember where we were on the page we're leaving; a redraw of the same page (e.g. new feature flags) keeps its place.
   const here = hashNow();
+  if (!here.startsWith('#/feedback')) { try { sessionStorage.setItem('cellar_last_route', here); } catch {} }
   if (shownHash) scrollAt[shownHash] = window.scrollY;
   const back = isReturnVisit();
   const restore = (restoreNext || back || shownHash === here) ? scrollAt[here] || 0 : 0;

@@ -1,6 +1,7 @@
 <?php
 // Minimal SMTP client for plain-text mail (no dependencies).
 //   send_mail('a@b.dk', 'Subject', "Body\n…")   → true, or throws RuntimeException
+//   send_mail(…, $reply_to, [['name' => 'shot.jpg', 'type' => 'image/jpeg', 'data' => $bytes]])  → with attachments
 //   mail_ready()                                  → false until the SMTP_* secrets exist
 require_once __DIR__ . '/mail_config.php';
 
@@ -15,7 +16,7 @@ function app_link($route, $token = null) {
     return rtrim(APP_URL, '/') . '/#/' . $route . ($token ? '?t=' . $token : '');
 }
 
-function send_mail($to, $subject, $text, $reply_to = null) {
+function send_mail($to, $subject, $text, $reply_to = null, $attachments = []) {
     if (!mail_ready()) throw new RuntimeException('mail not set up');
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('bad recipient');
 
@@ -70,11 +71,26 @@ function send_mail($to, $subject, $text, $reply_to = null) {
             'Subject: ' . $enc($subject),
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
         ];
         if ($reply_to && filter_var($reply_to, FILTER_VALIDATE_EMAIL)) $headers[] = 'Reply-To: <' . $reply_to . '>';
-        $body = chunk_split(base64_encode(str_replace("\n", "\r\n", str_replace("\r\n", "\n", $text))));
+        $textPart = chunk_split(base64_encode(str_replace("\n", "\r\n", str_replace("\r\n", "\n", $text))));
+        if (!$attachments) {
+            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: base64';
+            $body = $textPart;
+        } else {
+            // multipart/mixed: the text, then each attachment (base64)
+            $bnd = 'b' . bin2hex(random_bytes(12));
+            $headers[] = 'Content-Type: multipart/mixed; boundary="' . $bnd . '"';
+            $body = "--$bnd\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $textPart;
+            foreach ($attachments as $a) {
+                $name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)($a['name'] ?? 'file'));
+                $type = preg_match('#^[a-z]+/[a-z0-9.+-]+$#i', (string)($a['type'] ?? '')) ? $a['type'] : 'application/octet-stream';
+                $body .= "--$bnd\r\nContent-Type: $type; name=\"$name\"\r\nContent-Transfer-Encoding: base64\r\n"
+                       . "Content-Disposition: attachment; filename=\"$name\"\r\n\r\n" . chunk_split(base64_encode((string)$a['data']));
+            }
+            $body .= "--$bnd--\r\n";
+        }
         fwrite($fp, implode("\r\n", $headers) . "\r\n\r\n" . $body . "\r\n.\r\n");
         $cmd(null, 250);
         fwrite($fp, "QUIT\r\n");

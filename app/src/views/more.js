@@ -12,6 +12,7 @@ const ITEMS = [
 const MAP_ITEM = ['#/map', 'Wine map', 'Your wine by country, region and sub-region'];
 const FRIENDS_ITEM = ['#/friends', 'Friends', 'Invite friends and see each other’s cellars'];
 const AI_ITEM = ['#/assistants', 'AI assistants', 'Use your cellar from Claude, ChatGPT and other assistants'];
+const FEEDBACK_ITEM = ['#/feedback', 'Send feedback', 'Report a problem or suggest something'];
 const ACCOUNT_ITEM = ['#/account', 'Account & privacy', 'AI features, privacy policy, delete your account'];
 const LANGUAGE_ITEM = ['#/more', 'Language', null];
 const ADMIN_ITEMS = [
@@ -30,7 +31,7 @@ export function moreView(root) {
       h('span', { class: 'menu-go', 'aria-hidden': 'true' }, '›')));
   mount(root,
     h('header', { class: 'top' }, h('div', {}, h('h1', { class: 'title' }, t('More')))),
-    h('ul', { class: 'menu' }, [...(has('friends') ? [FRIENDS_ITEM] : []), ...(has('region_maps') ? [MAP_ITEM] : []), ...ITEMS, ...(has('mcp') ? [AI_ITEM] : []), ACCOUNT_ITEM,
+    h('ul', { class: 'menu' }, [...(has('friends') ? [FRIENDS_ITEM] : []), ...(has('region_maps') ? [MAP_ITEM] : []), ...ITEMS, ...(has('mcp') ? [AI_ITEM] : []), FEEDBACK_ITEM, ACCOUNT_ITEM,
       ...(has('language') ? [LANGUAGE_ITEM] : []), ...(isAdmin() ? ADMIN_ITEMS : [])].map(item)),
     h('section', { class: 'block account' },
       h('p', { class: 'hint' }, t('Logged in as {email}', { email: session.get()?.email || '' }), h('br'),
