@@ -5,6 +5,7 @@
 //   platform      – 'web' | 'ios' | 'android'
 //   startNative() – call once before the first render; resolves at once on the web
 //   saveSession() – mirrors the login to native storage (iOS may clear a web view's localStorage)
+//   appBuild()    – the store build number (iOS CFBundleVersion / Android versionCode), null on the web
 import { Capacitor } from '@capacitor/core';
 
 export const isNative = Capacitor.isNativePlatform();
@@ -12,6 +13,9 @@ export const platform = Capacitor.getPlatform();
 
 const SESSION_KEY = 'cellar_session';
 let prefs = null;   // @capacitor/preferences, loaded only in the app
+let build = null;   // native build number, read once at start
+
+export const appBuild = () => build;
 
 // Keep a copy of the session in native storage. localStorage is the one the app reads (it's
 // synchronous); native storage is the backup that survives iOS clearing web view data.
@@ -27,6 +31,7 @@ export async function startNative({ onResume } = {}) {
     import('@capacitor/preferences'), import('@capacitor/app'), import('@capacitor/browser'),
   ]);
   prefs = Preferences;
+  try { build = (await App.getInfo()).build || null; } catch {}
 
   // Put the saved login back if the web view's storage was emptied.
   try {
