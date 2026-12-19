@@ -386,7 +386,7 @@ changes as guarded `ALTER`s in try/catch, like di).
     Issuer = `https://labanos.dk/cellar` (exact string; `CELLAR_BASE_URL` env overrides it for local tests), resource =
     `…/cellar/mcp.php`, one scope `cellar`. AS metadata at `oauth_meta.php?doc=as`, and via rewrites at
     `labanos.dk/.well-known/{oauth-authorization-server,openid-configuration}/cellar` + `…/oauth-protected-resource/cellar/mcp.php`
-    (php/wellknown/*.htaccess, put into the site root's `.well-known/<name>/` by deploy-php.yml — the only files outside `cellar/`)
+    (php/wellknown/*.htaccess, put into the site root's `.well-known/<name>/` by deploy-php.yml on one.com and by docker/Dockerfile in the container)
     and `/cellar/.well-known/*` (php/.htaccess). The deploy run reports each URL as a notice/warning.
   - Clients: **CIMD** (`client_id` = https URL of a metadata document, fetched with `safe_fetch`, cached a day; must allow
     auth method `none`) — ChatGPT's default — or **DCR** (`dcr_…`; `none` = public + PKCE, or `client_secret_post|basic` with a
