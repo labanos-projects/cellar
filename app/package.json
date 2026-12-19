@@ -1,7 +1,7 @@
 {
   "name": "cellar-app",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Cellar tracker frontend — plain JS + Vite; the same build runs on the web and in the iOS and Android apps (Capacitor)",
   "scripts": {
