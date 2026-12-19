@@ -40,6 +40,13 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   `cellar_<env>`, password from Secret Manager; `uploads/` = Cloud Storage bucket `labanos-platform-cellar-<env>-files`
   mounted by Cloud Run; `CELLAR_BASE_URL` = the service URL. one.com stays the live backend until cutover.
   `db_migrate.php` creates a minimal `users` table when missing (no-op on one.com).
+  **Staging data**: `.github/workflows/sync-staging.yml` (manual) copies one.com → `cellar_staging` (read-only export over SSH:
+  `tools/sync/export.php` piped into php in the live dir; `tools/sync/import.php` runs the migrations, then replaces all rows in
+  one transaction, only shared columns, refuses non-`_staging` DBs; users = only the ones Cellar refers to, no `api_token`) and
+  `uploads/` → the staging bucket. Sessions are copied too, so a live login works on staging. Changes on staging are overwritten
+  by the next sync. **Backend switch** (admins): More → Backend (`backend()`/`setBackend()` in api.js, localStorage per device).
+  In the container `.htaccess` skips its CORS headers (`IfDefine CELLAR_CONTAINER`) — under mod_php they'd double lib.php's.
+  While one.com's PoW is on, deploy-php/deploy-app smoke tests check over SSH instead of HTTP.
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
