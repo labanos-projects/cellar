@@ -53,7 +53,7 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   In the container `.htaccess` skips its CORS headers (`IfDefine CELLAR_CONTAINER`) — under mod_php they'd double lib.php's.
   While one.com's PoW is on, deploy-php/deploy-app smoke tests check over SSH instead of HTTP.
 - **Default branch:** `main`.
-- **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
+- **Deploy (legacy, one.com — manual runs only since 2026-12-19):** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching
   `php/`. **Add new endpoints to that list.** The repo's `db_connect.php` only has
   placeholders; the workflow fills them from the org-level **`ONE_COM_DB_HOST/_NAME/_USER/_PASS`**
@@ -414,7 +414,10 @@ changes as guarded `ALTER`s in try/catch, like di).
   to allow http://127.0.0.1 client metadata URLs.
 
 ## Database — how I (Claude) work with it
-- App credentials come from the `ONE_COM_DB_*` secrets at deploy (see Deploy). Never commit them.
+- Live data: Cloud SQL `cellar_prod` (app password from Secret Manager at runtime). Never commit credentials.
+- My ad-hoc access: the platform's `claude-sql` service (`https://claude-sql-nqmkadep6q-ew.a.run.app/`, body
+  `{"db": "cellar_prod", "sql": …, "params": […]}`, MySQL user `claude`, token in Secret Manager `claude-sql-token`).
+  The older `labanos-db` tool / `labanos.dk/sql.php` reads the **frozen one.com copy** — don't trust it for Cellar data.
 - SELECT freely. INSERT/UPDATE/DELETE: show a SELECT preview + exact statement and wait
   for an explicit "yes". DROP/ALTER/TRUNCATE/GRANT: never from chat — migration + PR.
 
