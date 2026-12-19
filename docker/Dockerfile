@@ -10,6 +10,7 @@ RUN docker-php-ext-install pdo_mysql \
     } > /etc/apache2/ports.conf \
  && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' /etc/apache2/sites-available/000-default.conf \
  && { \
+      echo 'Define CELLAR_CONTAINER'; \
       echo '<Directory /var/www/html>'; \
       echo '  AllowOverride All'; \
       echo '  Options -Indexes'; \
