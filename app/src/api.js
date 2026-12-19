@@ -1,13 +1,13 @@
 // API client. The base URL is absolute on purpose: inside a Capacitor shell the
 // page origin is capacitor://localhost, so relative URLs would not reach the server.
-// Override at build time with VITE_API_BASE (used for local testing).
+// Override at build time with VITE_API_BASE (used for local testing). Live = api.labanos.dk (Cloud Run).
 import { saveSession } from './native.js';
 import { t } from './i18n.js';
 
 // Admins can point this device at the Google Cloud staging backend (migration test, see the platform repo):
 // More → Backend. Kept in localStorage per device; a VITE_API_BASE build ignores it.
 export const BACKENDS = {
-  live: 'https://labanos.dk/cellar',
+  live: 'https://api.labanos.dk/cellar',   // Google Cloud Run prod (since the cutover); one.com is read-only
   staging: 'https://cellar-staging-nqmkadep6q-ew.a.run.app/cellar',
 };
 const BACKEND_KEY = 'cellar_backend';
