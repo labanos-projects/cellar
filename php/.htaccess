@@ -1,10 +1,14 @@
 Options -Indexes
 
+# The container (docker/Dockerfile defines CELLAR_CONTAINER) runs PHP as an Apache module, where these and lib.php's own
+# CORS headers would BOTH be sent ("*, *"), which browsers reject. There lib.php's headers alone do the job.
+<IfDefine !CELLAR_CONTAINER>
 <IfModule mod_headers.c>
     Header always set Access-Control-Allow-Origin "*"
     Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
     Header always set Access-Control-Allow-Headers "Content-Type, Authorization, X-App-Version, Mcp-Protocol-Version, Mcp-Session-Id"
 </IfModule>
+</IfDefine>
 
 # Make sure the Authorization header reaches PHP (some CGI/FastCGI setups strip it)
 <IfModule mod_setenvif.c>
