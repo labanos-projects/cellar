@@ -139,6 +139,20 @@ jobs:
             echo "::notice title=Smoke test::$SMOKE_URL → 401 as expected"
             exit 0
           fi
+          # one.com's PoW bot wall answers 503 to non-browsers (GitHub runners included). Then check on the server
+          # itself over SSH instead: PHP loads lib.php (connects to the DB, runs the migrations).
+          if [ "$CODE" = "503" ] && grep -qi '<html\|doctype' body.txt; then
+            echo "::warning title=one.com PoW::$SMOKE_URL → 503 bot challenge; checking over SSH instead"
+            OUT=$(sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
+              -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+              -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+              "cd '$LIVE_DIR' && php -r 'require \"lib.php\"; echo \"DB_OK\";'" 2>&1 || true)
+            if printf '%s' "$OUT" | grep -q DB_OK; then
+              echo "::notice title=Smoke test (SSH)::PHP connects to the database and migrations ran"
+              exit 0
+            fi
+            echo "SSH check said: $(printf '%s' "$OUT" | head -c 300)"
+          fi
           echo "::error title=Smoke test failed::$SMOKE_URL → HTTP $CODE: $(head -c 200 body.txt)"
           sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
