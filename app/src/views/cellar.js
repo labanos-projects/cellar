@@ -8,6 +8,17 @@ import { kr } from '../value.js';
 import { STYLES, capsule, windowBand, windowStatus, vintageLabel, sizeLabel, origin, isSpirit, releaseLabel, spiritMeta } from '../wine.js';
 import { t, tn } from '../i18n.js';
 
+// Search: every word must appear somewhere (any order, other words in between), so "ratti rosso"
+// finds "Renato Ratti Langhe Rosso". Accents and case are ignored ("chateau" finds "Château").
+const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const searchWords = (q) => fold(q).split(/[\s,]+/).filter(Boolean);
+function matchesSearch(r, words) {
+  if (!words.length) return true;
+  const text = fold([r.producer_name, r.wine_name, r.region, r.subregion, r.appellation, r.country, r.vintage ? String(r.vintage) : 'nv',
+    r.bottler, r.cask, r.edition, r.spirit_type].join(' '));
+  return words.every((w) => text.includes(w));
+}
+
 // Remembered for the session so going back to the list keeps your filters.
 // kind ('wine'|'spirit') and missing (a field that must be empty) come from Insights and show as a banner.
 const state = { q: '', style: '', sort: 'producer', kind: '', missing: '' };
@@ -86,12 +97,12 @@ export async function cellarView(root) {
   const list = h('div', { class: 'list' });
 
   const draw = () => {
-    const q = state.q.toLowerCase();
+    const words = searchWords(state.q);
     let shown = rows.filter((r) =>
       (!state.style || r.style === state.style) &&
       (!state.kind || (state.kind === 'spirit') === isSpirit(r)) &&
       (!state.missing || !String(r[state.missing] ?? '').trim()) &&
-      (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage), r.bottler, r.cask, r.edition, r.spirit_type].join(' ').toLowerCase().includes(q)));
+      matchesSearch(r, words));
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
     if (state.sort === 'vintage') shown = [...shown].sort((a, b) => (a.vintage || 9999) - (b.vintage || 9999));
     if (state.sort === 'age') shown = [...shown].sort((a, b) => (Number(b.age_years) || -1) - (Number(a.age_years) || -1));
@@ -223,13 +234,13 @@ async function sharedView(root) {
 
   const draw = () => {
     const all = combineShared(people, rows);
-    const q = state.q.toLowerCase();
+    const words = searchWords(state.q);
     let shown = all.filter((r) =>
       (!state.style || r.style === state.style) &&
       (!state.kind || (state.kind === 'spirit') === isSpirit(r)) &&
       (!state.missing || !String(r[state.missing] ?? '').trim()) &&
       (!shared.ready || isSpirit(r) || READY.has(windowStatus(r).key)) &&
-      (!q || [r.producer_name, r.wine_name, r.region, r.appellation, r.country, String(r.vintage), r.bottler, r.cask, r.edition, r.spirit_type].join(' ').toLowerCase().includes(q)));
+      matchesSearch(r, words));
     if (state.sort === 'drink') shown = [...shown].sort((a, b) => urgency[windowStatus(a).key] - urgency[windowStatus(b).key] || (a.drink_until || 9999) - (b.drink_until || 9999));
     if (state.sort === 'vintage') shown = [...shown].sort((a, b) => (a.vintage || 9999) - (b.vintage || 9999));
     if (state.sort === 'age') shown = [...shown].sort((a, b) => (Number(b.age_years) || -1) - (Number(a.age_years) || -1));
