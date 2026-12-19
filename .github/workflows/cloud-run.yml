@@ -80,7 +80,9 @@ jobs:
             echo "DB_NAME: \"${{ steps.s.outputs.db }}\""
             echo "DB_USER: \"${{ steps.s.outputs.db }}\""
             echo "CELLAR_ENV: \"$ENV\""
-            if [ -n "$URL" ]; then echo "CELLAR_BASE_URL: \"$URL/cellar\""; fi
+            # Prod's public address is api.labanos.dk (Cloud Run domain mapping); staging uses its run.app URL.
+            if [ "$ENV" = prod ]; then echo "CELLAR_BASE_URL: \"https://api.labanos.dk/cellar\""
+            elif [ -n "$URL" ]; then echo "CELLAR_BASE_URL: \"$URL/cellar\""; fi
             for k in GEMINI_API_KEY SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS MAIL_FROM; do
               v="${!k}"; if [ -n "$v" ]; then printf '%s: "%s"\n' "$k" "$(printf '%s' "$v" | sed 's/\\/\\\\/g; s/"/\\"/g')"; fi
             done
@@ -99,10 +101,10 @@ jobs:
             --min-instances 0 --max-instances 3 --cpu 1 --memory 512Mi --timeout 120 \
             --quiet
           rm -f "$RUNNER_TEMP/env.yaml"
-          # First deploy: now that the URL exists, set the OAuth issuer to it.
+          # First deploy: now that the URL exists, set the OAuth issuer to it (staging; prod uses api.labanos.dk).
           if [ -z "$URL" ]; then
             URL=$(gcloud run services describe "$S" --region "$REGION" --format='value(status.url)')
-            gcloud run services update "$S" --region "$REGION" --update-env-vars "CELLAR_BASE_URL=$URL/cellar" --quiet
+            [ "$ENV" = prod ] || gcloud run services update "$S" --region "$REGION" --update-env-vars "CELLAR_BASE_URL=$URL/cellar" --quiet
           fi
           echo "URL=$URL" >> "$GITHUB_ENV"
 
