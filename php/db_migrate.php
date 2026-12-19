@@ -11,6 +11,17 @@
 
 function run_migrations($pdo) {
 
+    // The shared login table. On one.com it belongs to investtracker and already exists (this is a no-op there);
+    // a fresh database (Cloud Run staging/prod) gets the columns Cellar uses.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS users (
+        id             INT AUTO_INCREMENT PRIMARY KEY,
+        name           VARCHAR(100) NOT NULL,
+        email          VARCHAR(190) NOT NULL UNIQUE,
+        password_hash  VARCHAR(255) NOT NULL,
+        api_token      VARCHAR(64) NULL,
+        created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     // ── Auth ───────────────────────────────────────────────────────────────────────────
     // Logins use the shared `users` table (same email/password as investtracker),
     // but sessions live here so logging into the cellar doesn't rotate
