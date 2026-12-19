@@ -1,0 +1,88 @@
+name: Sync one.com → staging
+
+# Copies the live Cellar data from one.com into Cloud SQL cellar_staging and the uploads into the staging bucket, so the
+# Cloud Run staging backend can be tested with real data (migration plan: claude/migration-plan-gcp.md).
+# Read-only on one.com: tools/sync/export.php is piped over SSH into php in the live dir (HTTP is behind one.com's PoW).
+# tools/sync/import.php replaces staging's rows in one transaction and refuses anything that isn't *_staging.
+# The dump never leaves the runner (no artifact, nothing printed but row counts).
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Also copy uploads/ (label photos) to the staging bucket
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sync-staging
+  cancel-in-progress: false
+
+env:
+  LIVE_DIR: /customers/2/3/7/cib30a83y/webroots/www/cellar
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || secrets.GCP_REGION }}
+      WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER || secrets.GCP_WIF_PROVIDER }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring
+
+      - name: Export from one.com (read-only, over SSH)
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          umask 077
+          sshpass -p "${{ secrets.SFTP_PASS }}" ssh -C -o BatchMode=no \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+            -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+            "cd '$LIVE_DIR' && php" < tools/sync/export.php > "$RUNNER_TEMP/dump.jsonl"
+          tail -1 "$RUNNER_TEMP/dump.jsonl" | grep -q '"end":true' || { echo "::error::export did not finish"; head -c 300 "$RUNNER_TEMP/dump.jsonl"; exit 1; }
+          echo "Exported $(wc -l < "$RUNNER_TEMP/dump.jsonl") lines, $(du -h "$RUNNER_TEMP/dump.jsonl" | cut -f1)"
+          if [ "${{ inputs.files }}" = "true" ]; then
+            mkdir -p "$RUNNER_TEMP/uploads"
+            sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no \
+              -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+              -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+              "cd '$LIVE_DIR' && [ -d uploads ] && tar cf - -C uploads . || true" | tar xf - -C "$RUNNER_TEMP/uploads"
+            echo "Uploads: $(find "$RUNNER_TEMP/uploads" -type f | wc -l) files, $(du -sh "$RUNNER_TEMP/uploads" | cut -f1)"
+          fi
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: deploy-cellar@${{ env.PROJECT }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Import into Cloud SQL cellar_staging
+        run: |
+          curl -sSfLo cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.3/cloud-sql-proxy.linux.amd64
+          chmod +x cloud-sql-proxy
+          ./cloud-sql-proxy --port 3307 "$PROJECT:$REGION:labanos-mysql" > proxy.log 2>&1 &
+          for i in $(seq 1 30); do nc -z 127.0.0.1 3307 && break; sleep 1; done
+          DB_PASS=$(gcloud secrets versions access latest --secret=cellar-staging-db-password --project "$PROJECT")
+          echo "::add-mask::$DB_PASS"
+          DB_HOST=127.0.0.1 DB_PORT=3307 DB_NAME=cellar_staging DB_USER=cellar_staging DB_PASS="$DB_PASS" \
+            php tools/sync/import.php "$RUNNER_TEMP/dump.jsonl" || { cat proxy.log; exit 1; }
+
+      - name: Copy uploads to the staging bucket
+        if: inputs.files
+        run: |
+          [ -n "$(ls -A "$RUNNER_TEMP/uploads")" ] || { echo "no uploads"; exit 0; }
+          gcloud storage rsync -r "$RUNNER_TEMP/uploads" "gs://$PROJECT-cellar-staging-files" --quiet
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/dump.jsonl" "$RUNNER_TEMP/uploads"
