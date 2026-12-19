@@ -2,9 +2,22 @@
 // Runs on the GitHub runner: php import.php dump.jsonl
 // Loads an export.php dump into the database in DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASS (the Cloud SQL proxy on the runner).
 // Creates/updates the schema with the app's own migrations first, then replaces every table's rows in ONE transaction
-// (all or nothing). Only columns both sides have are copied. Refuses any database whose name doesn't end in _staging.
+// (all or nothing). Only columns both sides have are copied. Refuses anything but *_staging (and *_prod with ALLOW_PROD=1).
 $name = getenv('DB_NAME');
-if (!preg_match('/_staging$/', $name)) { fwrite(STDERR, "refusing: $name is not a staging database\n"); exit(1); }
+// Prod only with ALLOW_PROD=1 (the cutover run of sync-staging.yml).
+if (!preg_match('/_staging$/', $name) && !(preg_match('/_prod$/', $name) && getenv('ALLOW_PROD') === '1')) {
+    fwrite(STDERR, "refusing: $name is not a staging database (prod needs ALLOW_PROD=1)\n"); exit(1);
+}
+// Stored URLs of our own uploads (label photos) point at one.com; REWRITE_FROM → REWRITE_TO moves them to the new server.
+$from = getenv('REWRITE_FROM') ?: ''; $to = getenv('REWRITE_TO') ?: '';
+$rewritten = 0;
+$froms = $from === '' ? [] : explode('|', $from);   // several spellings, e.g. https://labanos.dk/…|https://www.labanos.dk/…
+$fix = function ($v) use ($froms, $to, &$rewritten) {
+    if (!$froms || !is_string($v)) return $v;
+    $n = str_replace($froms, $to, $v);
+    if ($n !== $v) $rewritten++;
+    return $n;
+};
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';port=' . (getenv('DB_PORT') ?: 3306) . ";dbname=$name;charset=utf8mb4",
     getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
@@ -45,7 +58,7 @@ try {
             $ph = '(' . implode(',', array_fill(0, count($cols), '?')) . ')';
             $sql = "INSERT INTO `$t` (`" . implode('`,`', $cols) . '`) VALUES ' . implode(',', array_fill(0, count($chunk), $ph));
             $args = [];
-            foreach ($chunk as $r) foreach ($keep as $i) $args[] = $r[$i];
+            foreach ($chunk as $r) foreach ($keep as $i) $args[] = $fix($r[$i]);
             $pdo->prepare($sql)->execute($args);
         }
         printf("%-32s %6d rows\n", $t, count($d['rows']));
@@ -57,4 +70,5 @@ try {
     exit(1);
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+if ($from !== '') echo "URLs rewritten ($from → $to): $rewritten\n";
 echo "done\n";

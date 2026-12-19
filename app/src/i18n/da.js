@@ -893,6 +893,7 @@ export default {
   "Automatic": "Automatisk",
   "Follows your phone or browser — now {language}": "Følger din telefon eller browser — nu {language}",
   "Language saved.": "Sprog gemt.",
+  "Cellar has moved to a new server. Reload the page or update the app.": "Cellar er flyttet til en ny server. Genindlæs siden eller opdater appen.",
   "Backend": "Backend",
   "Staging backend": "Staging-backend",
   "Staging (Google Cloud)": "Staging (Google Cloud)",
