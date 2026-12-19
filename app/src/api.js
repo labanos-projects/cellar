@@ -4,7 +4,19 @@
 import { saveSession } from './native.js';
 import { t } from './i18n.js';
 
-const BASE = (import.meta.env.VITE_API_BASE || 'https://labanos.dk/cellar').replace(/\/$/, '');
+// Admins can point this device at the Google Cloud staging backend (migration test, see the platform repo):
+// More → Backend. Kept in localStorage per device; a VITE_API_BASE build ignores it.
+export const BACKENDS = {
+  live: 'https://labanos.dk/cellar',
+  staging: 'https://cellar-staging-nqmkadep6q-ew.a.run.app/cellar',
+};
+const BACKEND_KEY = 'cellar_backend';
+export function backend() {
+  if (import.meta.env.VITE_API_BASE) return 'live';
+  try { return localStorage.getItem(BACKEND_KEY) === 'staging' ? 'staging' : 'live'; } catch { return 'live'; }
+}
+export function setBackend(b) { try { b === 'staging' ? localStorage.setItem(BACKEND_KEY, 'staging') : localStorage.removeItem(BACKEND_KEY); } catch {} }
+const base = () => (import.meta.env.VITE_API_BASE || BACKENDS[backend()]).replace(/\/$/, '');
 const KEY = 'cellar_session';
 export const APP_VERSION = __APP_VERSION__;
 
@@ -29,7 +41,7 @@ let onNeedsConsent = null;
 export function setConsentHandler(fn) { onNeedsConsent = fn; }
 
 async function call(method, path, { query, body } = {}, retried = false) {
-  const url = new URL(`${BASE}/${path}`);
+  const url = new URL(`${base()}/${path}`);
   for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   // PUT/DELETE travel as POST + _method, which works on every shared host.
   let realMethod = method;

@@ -893,6 +893,12 @@ export default {
   "Automatic": "Automatisk",
   "Follows your phone or browser — now {language}": "Følger din telefon eller browser — nu {language}",
   "Language saved.": "Sprog gemt.",
+  "Backend": "Backend",
+  "Staging backend": "Staging-backend",
+  "Staging (Google Cloud)": "Staging (Google Cloud)",
+  "Live (labanos.dk)": "Live (labanos.dk)",
+  "A test copy of the data. Changes there are not kept.": "En testkopi af data. Ændringer der bliver ikke gemt.",
+  "Use the live backend": "Brug live-backend",
   "Send feedback": "Send feedback",
   "Report a problem or suggest something": "Meld en fejl eller kom med et forslag",
   // ── feedback ────────────────────────────────────────────────────
