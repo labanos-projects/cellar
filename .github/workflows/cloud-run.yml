@@ -2,7 +2,7 @@ name: Cloud Run (API)
 
 # The Cellar API as a container on Google Cloud Run (migration plan: claude/migration-plan-gcp.md, labanos-platform).
 # Runs alongside the one.com deploy (deploy-php.yml), which stays the live backend until cutover.
-#   push to main touching php/ or docker/ → build + deploy to STAGING
+#   push to main touching php/ or docker/ → build + deploy to STAGING, then PROD (prod only if staging passed its smoke test)
 #   manual run → pick staging or prod
 # Login to Google Cloud via Workload Identity Federation as deploy-cellar@ (no keys).
 # Needs GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER (org variables or secrets) + the app secrets below.
@@ -23,15 +23,21 @@ permissions:
   id-token: write
 
 concurrency:
-  group: cloud-run-${{ inputs.environment || 'staging' }}
+  group: cloud-run
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    strategy:
+      # In order, one at a time; a failed staging cancels prod.
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        environment: ${{ fromJSON(github.event_name == 'push' && '["staging","prod"]' || format('["{0}"]', inputs.environment)) }}
     env:
       APP: cellar
-      ENV: ${{ inputs.environment || 'staging' }}
+      ENV: ${{ matrix.environment }}
       PROJECT: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION || secrets.GCP_REGION }}
       WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER || secrets.GCP_WIF_PROVIDER }}
