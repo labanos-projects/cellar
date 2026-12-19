@@ -33,6 +33,11 @@ RUN docker-php-ext-install pdo_mysql \
 
 ENV PORT=8080
 COPY php/ /var/www/html/cellar/
+# OAuth discovery at the site root (RFC 8414 / 9728 path insertion), as deploy-php.yml puts them on one.com:
+# /.well-known/{oauth-authorization-server,openid-configuration}/cellar and /.well-known/oauth-protected-resource/cellar/mcp.php
+COPY php/wellknown/oauth-authorization-server.htaccess /var/www/html/.well-known/oauth-authorization-server/.htaccess
+COPY php/wellknown/openid-configuration.htaccess /var/www/html/.well-known/openid-configuration/.htaccess
+COPY php/wellknown/oauth-protected-resource.htaccess /var/www/html/.well-known/oauth-protected-resource/.htaccess
 COPY docker/entrypoint.sh /usr/local/bin/cellar-entrypoint
 COPY docker/render-config.php /usr/local/lib/cellar-render-config.php
 RUN chmod +x /usr/local/bin/cellar-entrypoint \
