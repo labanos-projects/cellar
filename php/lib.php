@@ -9,6 +9,13 @@ header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization, X-App-Version, Mcp-Protocol-Version, Mcp-Session-Id');
 header('Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') { http_response_code(204); exit; }
+// Read-only while/after moving to Google Cloud: the sync workflow puts a READ_ONLY file here on one.com. Reading still works,
+// logging in/out too; every change is refused, so nothing written here after the final copy is lost.
+if (is_file(__DIR__ . '/READ_ONLY') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'auth.php') {
+    http_response_code(503);
+    echo json_encode(['error' => 'Cellar has moved to a new server. Reload the page or update the app.']);
+    exit;
+}
 
 // Access requests and admin mails go here (see account.php).
 const CELLAR_ADMIN_EMAIL = 'labanos@gmail.com';
