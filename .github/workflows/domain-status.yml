@@ -1,0 +1,27 @@
+name: Domain status (api.labanos.dk)
+
+# Read-only: shows the Cloud Run domain mapping for api.labanos.dk (DNS records Google expects, certificate state).
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || secrets.GCP_REGION }}
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER || secrets.GCP_WIF_PROVIDER }}
+          service_account: deploy-cellar@${{ env.PROJECT }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: |
+          gcloud components install beta --quiet >/dev/null 2>&1 || true
+          gcloud beta run domain-mappings list --region "$REGION" --project "$PROJECT" 2>&1 | sed "s/$REGION/(region)/g"
+          gcloud beta run domain-mappings describe --domain api.labanos.dk --region "$REGION" --project "$PROJECT" \
+            --format='yaml(status.conditions,status.resourceRecords)' 2>&1 | sed "s/$REGION/(region)/g" || true
+          echo "--- HTTPS:"; curl -sS -o /dev/null -w '%{http_code}\n' https://api.labanos.dk/cellar/auth.php || true
