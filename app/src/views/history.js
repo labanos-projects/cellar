@@ -31,7 +31,7 @@ export async function historyView(root) {
             h('div', { class: 'wine-main' },
               h('span', { class: 'producer' }, b.producer_name),
               h('span', { class: 'wine-name' }, b.wine_name),
-              h('span', { class: 'meta' }, `${t(STATUS_TEXT[b.status] || b.status)} ${String(b.removed_at).slice(8, 10).replace(/^0/, '')}.`,
+              h('span', { class: 'meta' }, `${t(STATUS_TEXT[b.status] || b.status)} ${dayMonth(b.removed_at)}`,
                 b.removal_note ? [' · ', h('span', { class: 'meta-note' }, b.removal_note)] : null)),
             h('div', { class: 'wine-side' }, h('span', { class: 'vintage' }, isSpirit(b) ? releaseLabel(b) : vintageLabel(b.vintage)))))])
       : h('p', { class: 'empty-inline' }, t('Nothing in your history matches “{q}”.', { q: q.trim() })));
@@ -47,6 +47,13 @@ export async function historyView(root) {
       ? [h('div', { class: 'filters' }, clearable(search), count), list]
       : h('div', { class: 'empty' }, h('p', {}, t('Nothing taken out yet.')), h('a', { class: 'btn', href: '#/' }, t('Go to the cellar'))));
   if (rows.length) draw();
+}
+
+// "19. december" (da) / "19 December" (en). Falls back to the raw date if it can't be read.
+function dayMonth(v) {
+  const d = v ? new Date(String(v).replace(' ', 'T')) : null;
+  if (!d || isNaN(d)) return String(v ?? '').slice(0, 10);
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(d);
 }
 
 function groupByMonth(rows) {
