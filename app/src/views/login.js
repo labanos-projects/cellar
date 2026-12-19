@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { api, session } from '../api.js';
+import { api, session, backend, setBackend } from '../api.js';
 import { privacyLink } from '../consent.js';
 import { t } from '../i18n.js';
 
@@ -37,5 +37,7 @@ export function loginView({ onLogin, note = null }) {
     h('div', { class: 'login-alt' },
       h('span', {}, t('New here?')),
       h('a', { class: 'btn btn-wide', href: '#/signup' }, t('Request access'))),
+    backend() === 'staging' ? h('p', { class: 'login-foot' }, t('Staging backend'), ' · ',
+      h('a', { class: 'link', href: '#/', onclick: (e) => { e.preventDefault(); setBackend('live'); location.reload(); } }, t('Use the live backend'))) : null,
     h('p', { class: 'login-foot' }, privacyLink()));
 }
