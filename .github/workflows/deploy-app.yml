@@ -86,6 +86,17 @@ jobs:
             [ "$CODE" = "200" ] && grep -q '<div id="app">' page.html && break
             sleep 5
           done
+          if [ "$CODE" = "503" ] && ! grep -q '<div id="app">' page.html; then
+            # one.com's PoW bot wall (non-browsers get 503): check the uploaded files over SSH instead.
+            JS=$(grep -o 'assets/index-[^"]*\.js' dist/index.html | head -1)
+            sshpass -p "${{ secrets.SFTP_PASS }}" ssh -o BatchMode=no -o ConnectTimeout=30 \
+              -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+              -p ${{ secrets.SFTP_PORT }} "${{ secrets.SFTP_USER }}@${{ secrets.SFTP_HOST }}" \
+              "grep -q '$JS' '$APP_DIR/index.html' && [ -s '$APP_DIR/$JS' ]" \
+              || { echo "::error title=Smoke test failed::$APP_DIR/index.html doesn't point at $JS"; exit 1; }
+            echo "::warning title=one.com PoW::$SMOKE_URL → 503 bot challenge; files checked over SSH ($JS)"
+            exit 0
+          fi
           [ "$CODE" = "200" ] || { echo "::error title=Smoke test failed::$SMOKE_URL → HTTP $CODE"; exit 1; }
           JS=$(grep -o 'assets/index-[^"]*\.js' page.html | head -1)
           JCODE=$(curl -s -o /dev/null -w '%{http_code}' "${SMOKE_URL}${JS}")
