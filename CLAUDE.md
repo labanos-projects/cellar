@@ -35,14 +35,14 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
 - **Cloud Run (migration, 2026-12-19):** the same `php/` also runs as a container on Google Cloud (project
   `labanos-platform`, see the platform repo + project doc `claude/migration-plan-gcp.md`). `docker/Dockerfile` (php-apache,
   files under `/cellar/`), `docker/entrypoint.sh` + `render-config.php` fill the `%%…%%` config placeholders from env at start.
-  `.github/workflows/cloud-run.yml`: push to main (php/, docker/) → **staging** (`cellar-staging`), manual run → staging|prod.
+  `.github/workflows/cloud-run.yml`: push to main (php/, docker/) → **staging** (`cellar-staging`) then **prod**, manual run → staging|prod.
   DB = Cloud SQL `labanos-mysql` via `/cloudsql/…` socket (`DB_HOST` starting with `/` = socket in db_connect.php), database
   `cellar_<env>`, password from Secret Manager; `uploads/` = Cloud Storage bucket `labanos-platform-cellar-<env>-files`
   mounted by Cloud Run; `CELLAR_BASE_URL` = the service URL (prod: `https://api.labanos.dk/cellar`).
   **CUTOVER DONE 2026-12-19: the live API is Cloud Run `cellar-prod` at `https://api.labanos.dk/cellar`** (domain mapping;
   check with the read-only `domain-status.yml`). The app's `BACKENDS.live` points there (0.4.0). one.com's PHP is
   **read-only** (`READ_ONLY` file in the live dir → lib.php refuses writes with 503 "moved"); the web frontend still lives on
-  one.com. A push to main deploys PHP to **staging only** — deploy prod with a manual `cloud-run.yml` run (environment prod).
+  one.com. A push to main deploys PHP to **staging, then prod** (prod only after staging passed its smoke test); a manual run deploys one.
   `sync-staging.yml` target prod (confirm "prod") would overwrite prod with one.com's old data — only for a re-cutover.
   `db_migrate.php` creates a minimal `users` table when missing (no-op on one.com).
   **Staging data**: `.github/workflows/sync-staging.yml` (manual) copies one.com → `cellar_staging` (read-only export over SSH:
