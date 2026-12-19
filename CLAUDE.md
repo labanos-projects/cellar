@@ -32,6 +32,14 @@ Personal wine cellar tracker (whisky later). Same "labanos.dk framework" as
   secrets `ANDROID_KEYSTORE_BASE64` + `ANDROID_KEYSTORE_PASSWORD`, alias `upload`; optional `PLAY_SERVICE_ACCOUNT_JSON` uploads
   to the internal track, otherwise download the .aab from the run). PRs touching `app/android/` get an unsigned build check.
   Google needs a web page for account deletion: `app/public/delete-account.html` → `https://labanos.dk/cellar/app/delete-account.html`.
+- **Cloud Run (migration, 2026-12-19):** the same `php/` also runs as a container on Google Cloud (project
+  `labanos-platform`, see the platform repo + project doc `claude/migration-plan-gcp.md`). `docker/Dockerfile` (php-apache,
+  files under `/cellar/`), `docker/entrypoint.sh` + `render-config.php` fill the `%%…%%` config placeholders from env at start.
+  `.github/workflows/cloud-run.yml`: push to main (php/, docker/) → **staging** (`cellar-staging`), manual run → staging|prod.
+  DB = Cloud SQL `labanos-mysql` via `/cloudsql/…` socket (`DB_HOST` starting with `/` = socket in db_connect.php), database
+  `cellar_<env>`, password from Secret Manager; `uploads/` = Cloud Storage bucket `labanos-platform-cellar-<env>-files`
+  mounted by Cloud Run; `CELLAR_BASE_URL` = the service URL. one.com stays the live backend until cutover.
+  `db_migrate.php` creates a minimal `users` table when missing (no-op on one.com).
 - **Default branch:** `main`.
 - **Deploy:** `.github/workflows/deploy-php.yml` uploads the files in `DEPLOY_FILES` to
   one.com `webroots/www/cellar` (= `https://labanos.dk/cellar/`) on pushes to `main` touching

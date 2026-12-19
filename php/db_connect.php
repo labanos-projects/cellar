@@ -1,8 +1,8 @@
 <?php
 // Shared DB connection — require_once from each endpoint.
-// TEMPLATE: keep the placeholders below. The deploy workflow replaces them with
-// the org-level ONE_COM_DB_HOST / _NAME / _USER / _PASS secrets on the runner
-// just before upload. Never commit real values.
+// TEMPLATE: keep the placeholders below. one.com: the deploy workflow replaces them with the org-level
+// ONE_COM_DB_HOST / _NAME / _USER / _PASS secrets just before upload. Cloud Run: docker/entrypoint.sh fills them
+// from the container's DB_* environment at start. Never commit real values.
 define('DB_HOST', '%%DB_HOST%%');
 define('DB_NAME', '%%DB_NAME%%');
 define('DB_USER', '%%DB_USER%%');
@@ -10,7 +10,8 @@ define('DB_PASS', '%%DB_PASS%%');
 
 try {
     $pdo = new PDO(
-        'mysql:host='.DB_HOST.';dbname='.DB_NAME.';charset=utf8mb4',
+        // A path (Cloud Run: /cloudsql/<connection name>) means a Unix socket, otherwise a host name.
+        (DB_HOST !== '' && DB_HOST[0] === '/' ? 'mysql:unix_socket='.DB_HOST : 'mysql:host='.DB_HOST).';dbname='.DB_NAME.';charset=utf8mb4',
         DB_USER, DB_PASS,
         [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
