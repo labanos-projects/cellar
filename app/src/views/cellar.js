@@ -1,4 +1,4 @@
-import { h, mount, debounce, clearable } from '../dom.js';
+import { h, mount, debounce, clearable, AS_TYPED } from '../dom.js';
 import { api, session } from '../api.js';
 import '../insights.css';
 import '../whisky.css';
@@ -128,7 +128,7 @@ export async function cellarView(root) {
     }));
   };
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
+  const search = h('input', { ...AS_TYPED, type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
     'aria-label': t('Search the cellar'), oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
 
   const styleChips = h('div', { class: 'chips', role: 'group', 'aria-label': t('Filter by style') },
@@ -267,7 +267,7 @@ async function sharedView(root) {
           e.currentTarget.classList.add('on'); e.currentTarget.setAttribute('aria-pressed', 'true'); draw(); } },
         k ? capsule(k) : null, label)));
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
+  const search = h('input', { ...AS_TYPED, type: 'search', class: 'search', placeholder: t('Search producer, wine, region…'), value: state.q,
     'aria-label': t('Search the cellars'), oninput: debounce((e) => { state.q = e.target.value; draw(); }, 150) });
   const sorts = [...SORTS.filter(([k]) => k !== 'age' || rows.some(isSpirit)), ['score', 'Expert score']];
   if (!sorts.some(([k]) => k === state.sort)) state.sort = 'producer';

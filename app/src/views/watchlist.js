@@ -1,4 +1,4 @@
-import { h, mount, toast } from '../dom.js';
+import { h, mount, toast, AS_TYPED } from '../dom.js';
 import { api } from '../api.js';
 import { sheet } from '../sheet.js';
 import { capsule, vintageLabel } from '../wine.js';
@@ -104,7 +104,7 @@ export async function watchlistView(root) {
   }
 
   const addSheet = () => {
-    const q = h('input', { required: true, placeholder: t('e.g. Tignanello 2021, or Giacomo Conterno Barolo') });
+    const q = h('input', { ...AS_TYPED, enterkeyhint: 'search', required: true, placeholder: t('e.g. Tignanello 2021, or Giacomo Conterno Barolo') });
     sheet('Watch a wine', [
       h('label', { class: 'field' }, h('span', {}, t('Which wine?')), q),
       h('p', { class: 'hint' }, t('It’s looked up online. Check the details, then tap Add to watchlist.')),
