@@ -1,4 +1,4 @@
-import { h, mount, debounce, clearable } from '../dom.js';
+import { h, mount, debounce, clearable, AS_TYPED } from '../dom.js';
 import { api } from '../api.js';
 import { capsule, vintageLabel, isSpirit, releaseLabel } from '../wine.js';
 import { backToMore } from './more.js';
@@ -37,8 +37,8 @@ export async function historyView(root) {
       : h('p', { class: 'empty-inline' }, t('Nothing in your history matches “{q}”.', { q: q.trim() })));
   };
 
-  const search = h('input', { type: 'search', class: 'search', placeholder: t('Search producer, wine, region, note…'),
-    'aria-label': t('Search your history'), enterkeyhint: 'search', autocomplete: 'off',
+  const search = h('input', { ...AS_TYPED, type: 'search', class: 'search', placeholder: t('Search producer, wine, region, note…'),
+    'aria-label': t('Search your history'), enterkeyhint: 'search',
     oninput: debounce((e) => draw(e.target.value), 150) });
 
   mount(root,

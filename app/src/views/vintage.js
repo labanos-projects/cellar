@@ -1,4 +1,4 @@
-import { h, mount, toast, go } from '../dom.js';
+import { h, mount, toast, go, AS_TYPED } from '../dom.js';
 import { api } from '../api.js';
 import { capsule, windowBand, vintageLabel, sizeLabel, styleLabel, money, isSpirit, releaseLabel, abvLabel } from '../wine.js';
 import { has } from '../features.js';
@@ -107,7 +107,7 @@ export async function vintageView(root, id) {
     // Search-as-you-type: up to 6 suggestions (name or publication), or "Add … as a new expert".
     const fold = (x) => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     let chosen = r ? list.find((e) => e.id === r.expert_id) || null : null; // an expert, 'new', or null
-    const who = h('input', { type: 'search', value: r?.expert || '', placeholder: t('Search experts, e.g. Suckling or Vinous'), autocomplete: 'off' });
+    const who = h('input', { ...AS_TYPED, type: 'search', value: r?.expert || '', placeholder: t('Search experts, e.g. Suckling or Vinous') });
     const picked = h('small', { class: 'hint' });
     const sugg = h('div', { class: 'release-pick', role: 'listbox', 'aria-label': t('Experts') });
     const newName = h('input', { placeholder: t('e.g. Antonio Galloni'), autocomplete: 'off' });

@@ -1,4 +1,4 @@
-import { h, mount, toast, go, debounce, clearable } from '../dom.js';
+import { h, mount, toast, go, debounce, clearable, AS_TYPED } from '../dom.js';
 import { api } from '../api.js';
 import { STYLES, SIZES, SPIRIT_SIZES, capsule, vintageLabel, origin, styleLabel, isSpirit, releaseLabel, releaseYears, abvLabel, spiritMeta } from '../wine.js';
 import { has } from '../features.js';
@@ -53,8 +53,8 @@ function findStep(root, initial = '') {
     } catch (e) { mount(results, h('p', { class: 'form-error' }, e.message)); }
   };
 
-  const input = h('input', { type: 'search', class: 'search', placeholder: t('Producer, wine, vintage… or “6 × Barolo 2019, 1200 kr”'), value: initial,
-    'aria-label': t('Search or describe a wine'), enterkeyhint: 'search', autocomplete: 'off',
+  const input = h('input', { ...AS_TYPED, type: 'search', class: 'search', placeholder: t('Producer, wine, vintage… or “6 × Barolo 2019, 1200 kr”'), value: initial,
+    'aria-label': t('Search or describe a wine'), enterkeyhint: 'search',
     oninput: debounce((e) => search(e.target.value), 250),
     onkeydown: (e) => { if (e.key === 'Enter' && input.value.trim().length >= 3) { e.preventDefault(); lookUp(input.value.trim()); } } });
 

@@ -1,4 +1,4 @@
-import { h, toast, go, debounce } from '../dom.js';
+import { h, toast, go, debounce, AS_TYPED } from '../dom.js';
 import { api } from '../api.js';
 import { sheet } from '../sheet.js';
 import { STYLES, origin, styleLabel, isSpirit, spiritMeta, vintageLabel } from '../wine.js';
@@ -108,7 +108,7 @@ export function wineSheet({ wine, v, onDone }) {
 export function moveSheet({ wine, v }) {
   const spirit = isSpirit(wine);
   let chosen = null; // a wine search row, 'new', or null
-  const q = h('input', { type: 'search', placeholder: spirit ? t('Search distillery or whisky') : t('Search producer or wine'), autocomplete: 'off', enterkeyhint: 'search' });
+  const q = h('input', { ...AS_TYPED, type: 'search', placeholder: spirit ? t('Search distillery or whisky') : t('Search producer or wine'), enterkeyhint: 'search' });
   const picked = h('small', { class: 'hint' });
   const list = h('div', { class: 'release-pick', role: 'listbox', 'aria-label': t('Wines') });
   const year = h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: thisYear + 1, value: Number(v.vintage) || '', placeholder: t('NV') });

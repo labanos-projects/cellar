@@ -47,6 +47,10 @@ export function debounce(fn, ms = 250) {
   return (...a) => { clearTimeout(id); id = setTimeout(() => fn(...a), ms); };
 }
 
+// Spread into search fields: wine names aren't dictionary words, so the phone's keyboard must leave them alone
+// ("argiano" is what was meant). String values on purpose: h() would drop a plain false.
+export const AS_TYPED = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'none', spellcheck: 'false' };
+
 // Wraps a search input with a clear (×) button that shows while there is text.
 // Clearing fires an 'input' event, so the field's own handler runs as if the user had deleted the text.
 export function clearable(input) {
